@@ -123,7 +123,7 @@ class PageTableauBord(QWidget):
         c, cv = carte("المؤسسة")
         infos = [("المؤسسة", etab.nom_ar), ("الرمز", etab.code_etab or "—"), ("النوع", "مجموعة مدرسية"),
                  ("الجماعة", etab.commune_ar or "—"), ("المديرية الإقليمية", etab.direction_ar or "—"),
-                 ("الأكاديمية", etab.academie_ar or "—"), ("الريادة", "مؤسسة رائدة" if etab.est_pionniere else "—"),
+                 ("الأكاديمية", etab.academie_ar or "—"), ("الريادة", etab_srv.statut_pionnier(self.f.conn)["texte"]),
                  ("الوحدات المدرسية", str(len(unites)))]
         g = QGridLayout()
         g.setHorizontalSpacing(24)
@@ -136,10 +136,13 @@ class PageTableauBord(QWidget):
             g.addWidget(v, (k // 4) * 2 + 1, k % 4)
         cv.addLayout(g)
         if unites:
+            st = etab_srv.statut_pionnier(self.f.conn)
+            pionnieres = st["unites"] if st["etat"] == "partielle" else []
             h = QHBoxLayout()
             self.boutons_unites = {}
             for nom in [None, *unites]:
-                b = QPushButton("المؤسسة كاملة" if nom is None else nom)
+                b = QPushButton("المؤسسة كاملة" if nom is None else
+                                nom + (" · رائدة" if nom in pionnieres else ""))
                 b.setCheckable(True)
                 b.setChecked(nom == self.unite)
                 if nom == self.unite:
@@ -168,20 +171,41 @@ class PageTableauBord(QWidget):
                   Jauge("الهدر المدرسي", hd["taux"], f"منقطعون {hd['interrompus']} · مفصولون {hd['exclus']}", theme.ROSE),
                   Jauge("الأنشطة الموازية", ind["activites"]["taux"],
                         f"{ind['activites']['participants']} تلميذاً في الأندية", theme.VIOLET)]
-        if ind["pionniere"]:
-            for m in ind["maitrise"].values():
-                jauges.append(Jauge(f"التعلمات الأساس: {m['matiere']}", m["taux"],
-                                    f"{m['maitrise']}/{m['total']} · {m['epreuve']}" if m["total"]
-                                    else "لا نتائج رائز بعد", theme.SARCELLE))
-        else:
+        def j_maitrise(prefixe: str = "") -> list:
+            return [Jauge(f"{prefixe}التعلمات الأساس: {m['matiere']}", m["taux"],
+                          f"{m['maitrise']}/{m['total']} · {m['epreuve']}" if m["total"]
+                          else "لا نتائج رائز بعد", theme.SARCELLE) for m in ind["maitrise"].values()]
+
+        def j_reussite(prefixe: str = "") -> "Jauge":
             r = ind["reussite"]
-            jauges.append(Jauge("الحاصلون على المعدل", r["taux"],
-                                f"{r['admis']}/{r['total']} · {r['source']}" if r["total"] else "لا نتائج مستوردة بعد",
-                                theme.SARCELLE))
-        self.jauges = jauges
-        for j in jauges:
-            h.addWidget(j, 1)
-        cv.addLayout(h)
+            return Jauge(f"{prefixe}الحاصلون على المعدل", r["taux"],
+                         f"{r['admis']}/{r['total']} · {r['source']}" if r["total"] else "لا نتائج مستوردة بعد",
+                         theme.SARCELLE)
+
+        lignes = [(None, jauges)]
+        if ind.get("mixte"):
+            # المؤسسة المختلطة (قرار المدير 2026-11-28): الجزآن معاً، كل جزء في سطره بعنوانه
+            st = ind["statut_pionnier"]
+            lignes.append(("الوحدات الرائدة: " + "، ".join(st["unites"]), j_maitrise()))
+            lignes.append(("باقي الوحدات: " + "، ".join(st["autres"]), [j_reussite()]))
+        elif ind["pionniere"]:
+            jauges.extend(j_maitrise())
+        else:
+            jauges.append(j_reussite())
+        self.jauges = [j for _, js in lignes for j in js]
+        for titre, js in lignes:
+            if titre:
+                t = QLabel(titre)
+                t.setObjectName("titreCarte")
+                t.setWordWrap(True)
+                cv.addWidget(t)
+                h = QHBoxLayout()
+                h.setSpacing(8)
+            for j in js:
+                h.addWidget(j, 1)
+            if titre and len(js) < 3:
+                h.addStretch(3 - len(js))
+            cv.addLayout(h)
         self.v.addWidget(c)
 
     def _aujourdhui(self) -> None:
@@ -446,7 +470,8 @@ class PageEtablissement(QWidget):
         conn = self.f.conn
         e = etab_srv.lire_etablissement(conn)
         if e:
-            self.f_etab.remplir(e, etab_srv.unites(conn))
+            st = etab_srv.statut_pionnier(conn)
+            self.f_etab.remplir(e, etab_srv.unites(conn), st["unites"] if st["etat"] != "aucune" else None)
             self.f_id.remplir(e)
         d = etab_srv.directeur_actuel(conn)
         if d:
@@ -471,10 +496,12 @@ class PageEtablissement(QWidget):
             e.valider()
             d = self.f_dir.lire()
             d.valider()
+            pionnieres = self.f_etab.liste_unites_pionnieres()
             etab_srv.enregistrer_etablissement(conn, e)
             etab_srv.enregistrer_directeur(conn, d)
             if e.type_etab == "groupe":
-                etab_srv.definir_unites(conn, self.f_etab.liste_unites())
+                toutes = etab_srv.definir_unites(conn, self.f_etab.liste_unites())
+                etab_srv.definir_unites_pionnieres(conn, (pionnieres or toutes) if e.est_pionniere else [])
         except ErreurValidation as ex:
             self.message.setObjectName("erreur")
             self.message.setText(str(ex))

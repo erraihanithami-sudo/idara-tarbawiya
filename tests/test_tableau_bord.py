@@ -33,3 +33,30 @@ def test_pionniere_et_unite(base):  # noqa: F811
     assert i["pionniere"] and set(i["maitrise"]) == {"ar", "fr", "ma"} and i["reussite"] is None
     assert i["maitrise"]["ar"]["taux"] is None
     assert tb.indicateurs(base, unite="وحدة غير موجودة")["eleves"] == 0
+
+
+def test_mixte_pionniere_et_non(tmp_path, base):  # noqa: F811
+    """قرار المدير 2026-11-28: المؤسسة المختلطة تعرض الجزأين معاً؛ كل وحدة حسب وضعيتها."""
+    e = et.lire_etablissement(base)
+    e.type_etab, e.est_pionniere = "groupe", "1"
+    et.enregistrer_etablissement(base, e)
+    et.definir_unites(base, ["المركزية التجريبية", "فرعية تجريبية"])
+    et.definir_unites_pionnieres(base, ["المركزية التجريبية"])
+    aid = base.execute("SELECT annee_id FROM classe LIMIT 1").fetchone()[0]
+    ids = [r[0] for r in base.execute("SELECT id FROM classe WHERE annee_id=? ORDER BY id", (aid,))]
+    uf = base.execute("SELECT id FROM unite_scolaire WHERE nom_ar='فرعية تجريبية'").fetchone()[0]
+    base.execute("UPDATE classe SET unite_id=NULL")
+    base.execute("UPDATE classe SET unite_id=? WHERE id=?", (uf, ids[-1]))
+    i = tb.indicateurs(base)
+    assert i["pionniere"] and i["mixte"] and i["maitrise"] is not None and i["reussite"] is not None
+    assert tb._codes_unites(base, aid, ["فرعية تجريبية"]) == [
+        base.execute("SELECT code FROM classe WHERE id=?", (ids[-1],)).fetchone()[0]]
+    # قسم غير مربوط بوحدة: من الوحدة المركزية (الأولى المسجلة)
+    centrale = base.execute("SELECT nom_ar FROM unite_scolaire ORDER BY id LIMIT 1").fetchone()[0]
+    if centrale == "المركزية التجريبية" and len(ids) > 1:
+        assert set(tb._codes_unites(base, aid, ["المركزية التجريبية"])) >= {
+            base.execute("SELECT code FROM classe WHERE id=?", (ids[0],)).fetchone()[0]}
+    f = tb.indicateurs(base, unite="فرعية تجريبية")
+    assert not f["pionniere"] and not f["mixte"] and f["maitrise"] is None and f["reussite"] is not None
+    c = tb.indicateurs(base, unite="المركزية التجريبية")
+    assert c["pionniere"] and not c["mixte"] and c["reussite"] is None

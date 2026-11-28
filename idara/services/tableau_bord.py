@@ -4,7 +4,7 @@
 - الهدر المدرسي: المنقطعون والمفصولون خلال السنة، نسبة إلى التلاميذ المعنيين (من يتابعون دراستهم + الوافدون +
   المنقطعون + المفصولون؛ المغادرون بشهادة مغادرة لا يُحسبون هدراً).
 - المشاركون في الأنشطة الموازية: التلاميذ المنخرطون في نادٍ تربوي واحد على الأقل هذه السنة.
-- المؤسسة الرائدة: نسبة المتحكمين في التعلمات الأساس (بلغوا المستوى المتوقع) لكل مادة، في آخر رائز مستورد.
+- المؤسسة الرائدة (أو الوحدة الرائدة في المجموعة المدرسية): نسبة المتحكمين في التعلمات الأساس (بلغوا المستوى المتوقع) لكل مادة، في آخر رائز مستورد.
 - غير الرائدة: نسبة الحاصلين على المعدل (5/10) إلى مجموع التلاميذ الذين لهم نتائج مستوردة.
 - الغياب: يُحسب عند برمجة تتبع الغياب (لا معطيات بعد).
 """
@@ -34,7 +34,6 @@ def _filtre_classe(conn, annee_id: int, unite: str | None) -> tuple[str, list]:
 def indicateurs(conn: sqlite3.Connection, unite: str | None = None) -> dict:
     a = annee_srv.annee_courante(conn)
     aid = a["id"] if a else -1
-    etab = etab_srv.lire_etablissement(conn)
     fc, args = _filtre_classe(conn, aid, unite)
     base = (f"FROM inscription i JOIN classe c ON c.id=i.classe_id JOIN eleve e ON e.id=i.eleve_id "
             f"WHERE i.annee_id=?{fc}")
@@ -65,14 +64,34 @@ def indicateurs(conn: sqlite3.Connection, unite: str | None = None) -> dict:
         f"WHERE k.annee_id=? AND i.statut IN ('inscrit','arrive'){fc}", [aid, *args]).fetchone()[0]
     activites = {"participants": n_act, "taux": _pct(n_act, actifs)}
 
-    pionniere = bool(etab and etab.est_pionniere)
+    # الريادة لكل وحدة (قرار المدير 2026-11-28): في المؤسسة المختلطة يُعرض الجزآن معاً على مستوى المؤسسة
+    st = etab_srv.statut_pionnier(conn)
+    pionniere = etab_srv.unite_est_pionniere(conn, unite)
+    mixte = not unite and st["etat"] == "partielle"
     res = {"annee": a["libelle"] if a else "", "unite": unite, "eleves": actifs, "garcons": sexes.get("M", 0),
            "filles": sexes.get("F", 0), "classes": classes, "personnel": n_pers, "hadar": hadar,
-           "activites": activites, "pionniere": pionniere, "absences": None}
+           "activites": activites, "pionniere": pionniere, "mixte": mixte, "statut_pionnier": st,
+           "absences": None}
     codes = [r["code"] for r in classes]
-    res["maitrise"] = _maitrise(conn, res["annee"], codes if unite else None) if pionniere else None
-    res["reussite"] = None if pionniere else _reussite(conn, aid, codes if unite else None)
+    if mixte:
+        res["maitrise"] = _maitrise(conn, res["annee"], _codes_unites(conn, aid, st["unites"]))
+        res["reussite"] = _reussite(conn, aid, _codes_unites(conn, aid, st["autres"]))
+    else:
+        res["maitrise"] = _maitrise(conn, res["annee"], codes if unite else None) if pionniere else None
+        res["reussite"] = None if pionniere else _reussite(conn, aid, codes if unite else None)
     return res
+
+
+def _codes_unites(conn, aid: int, noms: list[str]) -> list[str]:
+    """رموز أقسام السنة في الوحدات المذكورة. القسم غير المربوط بوحدة يُعدّ من الوحدة المركزية (الأولى)."""
+    if not noms:
+        return []
+    centrale = conn.execute("SELECT nom_ar FROM unite_scolaire ORDER BY id LIMIT 1").fetchone()
+    marques = ",".join("?" * len(noms))
+    sql = (f"SELECT c.code FROM classe c LEFT JOIN unite_scolaire u ON u.id=c.unite_id WHERE c.annee_id=? "
+           f"AND (u.nom_ar IN ({marques})" + (" OR c.unite_id IS NULL" if centrale and centrale[0] in noms else "")
+           + ")")
+    return [r[0] for r in conn.execute(sql, [aid, *noms])]
 
 
 def _maitrise(conn, annee: str, classes: list[str] | None) -> dict:

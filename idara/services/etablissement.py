@@ -140,6 +140,51 @@ def unites(conn: sqlite3.Connection, toutes: bool = False) -> list[str]:
     return [r[0] for r in conn.execute("SELECT nom_ar FROM unite_scolaire ORDER BY id")]
 
 
+def unites_pionnieres(conn: sqlite3.Connection) -> list[str]:
+    """الوحدات الرائدة في المجموعة المدرسية (قرار المدير 2026-11-28). المؤسسة المستقلة: لا وحدات."""
+    if not est_groupe(conn):
+        return []
+    return [r[0] for r in conn.execute("SELECT nom_ar FROM unite_scolaire WHERE est_pionniere=1 ORDER BY id")]
+
+
+def definir_unites_pionnieres(conn: sqlite3.Connection, noms: list[str]) -> None:
+    """يعلّم الوحدات الرائدة ويزيل العلامة عن غيرها. المؤسسة رائدة إذا كانت وحدة واحدة على الأقل رائدة."""
+    noms = [" ".join(n.split()) for n in noms if n and n.strip()]
+    with conn:
+        conn.execute("UPDATE unite_scolaire SET est_pionniere=0")
+        for n in noms:
+            conn.execute("UPDATE unite_scolaire SET est_pionniere=1 WHERE nom_ar=?", (n,))
+        conn.execute("UPDATE etablissement SET est_pionniere=? WHERE id=1", ("1" if noms else None,))
+
+
+def statut_pionnier(conn: sqlite3.Connection) -> dict:
+    """وضعية الريادة: toute (المؤسسة كلها) أو partielle (بعض الوحدات) أو aucune.
+    يرجع أيضاً الوحدات الرائدة (unites) والأخرى (autres)، ونصاً للعرض."""
+    e = lire_etablissement(conn)
+    drapeau = bool(e and e.est_pionniere)
+    toutes = unites(conn)
+    if not toutes:
+        etat = "toute" if drapeau else "aucune"
+        return {"etat": etat, "unites": [], "autres": [],
+                "texte": "مؤسسة رائدة" if drapeau else "غير رائدة"}
+    p = unites_pionnieres(conn)
+    if not p and drapeau:   # علامة قديمة دون تحديد الوحدات: المؤسسة كلها
+        p = list(toutes)
+    autres = [u for u in toutes if u not in p]
+    etat = "aucune" if not p else "partielle" if autres else "toute"
+    texte = {"aucune": "غير رائدة", "toute": "مؤسسة رائدة (كل الوحدات)",
+             "partielle": "رائدة جزئياً: " + "، ".join(p)}[etat]
+    return {"etat": etat, "unites": p, "autres": autres, "texte": texte}
+
+
+def unite_est_pionniere(conn: sqlite3.Connection, unite: str | None) -> bool:
+    """دون وحدة: المؤسسة رائدة كلياً أو جزئياً."""
+    st = statut_pionnier(conn)
+    if not unite:
+        return st["etat"] != "aucune"
+    return st["etat"] == "toute" or unite in st["unites"]
+
+
 def importer_image(dossier: DossierDonnees, source: Path | str, nom: str) -> str:
     """ينسخ صورة الهوية إلى مجلد البيانات ويعيد مسارها النسبي."""
     source = Path(source)
@@ -209,6 +254,7 @@ class ConfigurationInitiale:
     directeur: Directeur
     annee: str = field(default_factory=annee_srv.libelle_pour_date)
     unites: list[str] = field(default_factory=list)
+    unites_pionnieres: list[str] | None = None   # None: كل الوحدات إن كانت المؤسسة رائدة
     logo_source: str = ""
     filigrane_source: str = ""
 
@@ -226,7 +272,9 @@ def appliquer_configuration_initiale(conn: sqlite3.Connection, dossier: DossierD
     enregistrer_etablissement(conn, cfg.etablissement)
     enregistrer_directeur(conn, cfg.directeur)
     if cfg.etablissement.type_etab == "groupe":
-        definir_unites(conn, cfg.unites)
+        toutes = definir_unites(conn, cfg.unites)
+        if cfg.etablissement.est_pionniere:
+            definir_unites_pionnieres(conn, toutes if cfg.unites_pionnieres is None else cfg.unites_pionnieres)
     annee_srv.activer_annee(conn, cfg.annee)
 
 

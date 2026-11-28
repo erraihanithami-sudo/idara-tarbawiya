@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDateEdit, QF
                                QHBoxLayout, QLabel, QLineEdit, QPushButton, QRadioButton,
                                QVBoxLayout, QWidget)
 
-from idara.services.etablissement import MILIEUX, Directeur, Etablissement
+from idara.services.etablissement import MILIEUX, Directeur, ErreurValidation, Etablissement
 
 
 def champ(texte_aide: str = "", ltr: bool = False) -> QLineEdit:
@@ -93,7 +93,7 @@ class FormEtablissement(QWidget):
         ligne.addWidget(self.r_groupe)
         ligne.addStretch()
         v.addLayout(ligne)
-        self.pionniere = QCheckBox("مؤسسة رائدة (لوحة القيادة: نسبة المتحكمين في التعلمات الأساس)")
+        self.pionniere = QCheckBox("مؤسسة رائدة، كلها أو بعض وحداتها (لوحة القيادة: نسبة المتحكمين في التعلمات الأساس)")
         v.addWidget(self.pionniere)
 
         self.bloc_unites = QWidget()
@@ -106,7 +106,56 @@ class FormEtablissement(QWidget):
         aide.setObjectName("etiquette")
         bu.addWidget(aide)
         v.addWidget(self.bloc_unites)
+        # الريادة لكل وحدة (قرار المدير 2026-11-28): قد تكون الوحدة المركزية وحدها رائدة، أو بعض الوحدات
+        self.bloc_pionnieres = QWidget()
+        bp = QVBoxLayout(self.bloc_pionnieres)
+        bp.setContentsMargins(0, 4, 0, 0)
+        t = QLabel("الوحدات الرائدة")
+        t.setObjectName("etiquette")
+        bp.addWidget(t)
+        self.zone_pionnieres = QHBoxLayout()
+        bp.addLayout(self.zone_pionnieres)
+        self.cases_pionnieres: dict[str, QCheckBox] = {}
+        v.addWidget(self.bloc_pionnieres)
         self.r_groupe.toggled.connect(self.bloc_unites.setVisible)
+        self.r_groupe.toggled.connect(lambda _: self._maj_pionnieres())
+        self.pionniere.toggled.connect(lambda _: self._maj_pionnieres())
+        self.unites.textChanged.connect(lambda _: self._maj_pionnieres())
+        self._maj_pionnieres()
+
+    def _noms_unites(self) -> list[str]:
+        noms = []
+        for u in self.unites.text().replace("،", ",").split(","):
+            u = " ".join(u.split())
+            if u and u not in noms:
+                noms.append(u)
+        return noms
+
+    def _maj_pionnieres(self, coches: list[str] | None = None) -> None:
+        """خانة لكل وحدة مكتوبة؛ تُحفظ حالة الخانات عند تعديل الأسماء، والوحدة الجديدة مؤشرة افتراضياً."""
+        noms = self._noms_unites()
+        etats = {n: c.isChecked() for n, c in self.cases_pionnieres.items()}
+        while self.zone_pionnieres.count():
+            it = self.zone_pionnieres.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+        self.cases_pionnieres = {}
+        for n in noms:
+            c = QCheckBox(n, self.bloc_pionnieres)
+            c.setChecked(n in coches if coches is not None else etats.get(n, True))
+            self.cases_pionnieres[n] = c
+            self.zone_pionnieres.addWidget(c)
+        self.zone_pionnieres.addStretch()
+        self.bloc_pionnieres.setVisible(self.r_groupe.isChecked() and self.pionniere.isChecked() and bool(noms))
+
+    def liste_unites_pionnieres(self) -> list[str]:
+        """الوحدات الرائدة المؤشرة. مؤسسة رائدة بلا أي وحدة مؤشرة: خطأ."""
+        if not (self.r_groupe.isChecked() and self.pionniere.isChecked()):
+            return []
+        p = [n for n, c in self.cases_pionnieres.items() if c.isChecked()]
+        if self.cases_pionnieres and not p:
+            raise ErreurValidation("أشّر على وحدة رائدة واحدة على الأقل، أو أزل علامة «مؤسسة رائدة».")
+        return p
 
     def lire(self, base: Etablissement | None = None) -> Etablissement:
         e = base or Etablissement()
@@ -123,7 +172,8 @@ class FormEtablissement(QWidget):
             return []
         return [u for u in self.unites.text().replace("،", ",").split(",")]
 
-    def remplir(self, e: Etablissement, unites: list[str] | None = None) -> None:
+    def remplir(self, e: Etablissement, unites: list[str] | None = None,
+                pionnieres: list[str] | None = None) -> None:
         self.nom_ar.setText(e.nom_ar)
         self.nom_fr.setText(e.nom_fr)
         self.code.setText(e.code_etab)
@@ -135,6 +185,7 @@ class FormEtablissement(QWidget):
         self.pionniere.setChecked(bool(e.est_pionniere))
         self.milieu.setCurrentIndex(max(0, self.milieu.findData(e.milieu)))
         self.unites.setText("، ".join(unites or []))
+        self._maj_pionnieres(pionnieres)
 
 
 class FormDirecteur(QWidget):

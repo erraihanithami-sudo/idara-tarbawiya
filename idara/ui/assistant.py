@@ -215,6 +215,7 @@ class AssistantPremierLancement(QWidget):
         return ConfigurationInitiale(etablissement=etab, directeur=self.f_dir.lire(),
                                      annee=self.f_donnees.annee.currentText(),
                                      unites=self.f_etab.liste_unites(),
+                                     unites_pionnieres=self.f_etab.liste_unites_pionnieres() or None,
                                      logo_source=logo, filigrane_source=filigrane)
 
     def terminer(self) -> DossierDonnees | None:

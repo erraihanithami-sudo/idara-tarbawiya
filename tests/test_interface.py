@@ -1993,6 +1993,35 @@ def test_lauha_qiyada_et_boutons_suppression(app, config_tmp):
     assert t.unite == unites[-1] and t.boutons_unites[unites[-1]].isChecked()
     t.boutons_unites[None].click()
     assert t.unite is None
+    # قرار المدير 2026-11-28: الوحدة المركزية وحدها رائدة → الجزآن معاً على مستوى المؤسسة
+    et.definir_unites_pionnieres(f.conn, [unites[0]])
+    t.rafraichir()
+    titres = [j.titre for j in t.jauges]
+    assert titres[:3] == ["الحضور", "الهدر المدرسي", "الأنشطة الموازية"]
+    assert "التعلمات الأساس: اللغة العربية" in titres and titres[-1] == "الحاصلون على المعدل"
+    assert t.boutons_unites[unites[0]].text().endswith("رائدة") and "رائدة" not in t.boutons_unites[unites[-1]].text()
+    t.boutons_unites[unites[-1]].click()
+    assert [j.titre for j in t.jauges][3:] == ["الحاصلون على المعدل"]
+    t.boutons_unites[unites[0]].click()
+    assert [j.titre for j in t.jauges][3] == "التعلمات الأساس: اللغة العربية"
+    t.boutons_unites[None].click()
+    # إعداد المؤسسة: خانة لكل وحدة
+    fe = f.page_etab.f_etab
+    f.page_etab.charger()
+    fe.r_groupe.setChecked(True)
+    fe.pionniere.setChecked(True)
+    fe.unites.setText("، ".join(unites))
+    assert not fe.bloc_pionnieres.isHidden() and list(fe.cases_pionnieres) == unites
+    for n, c in fe.cases_pionnieres.items():
+        c.setChecked(n == unites[-1])
+    assert fe.liste_unites_pionnieres() == [unites[-1]]
+    for c in fe.cases_pionnieres.values():
+        c.setChecked(False)
+    import pytest as _pt
+    with _pt.raises(et.ErreurValidation):
+        fe.liste_unites_pionnieres()
+    fe.pionniere.setChecked(False)
+    assert fe.bloc_pionnieres.isHidden() and fe.liste_unites_pionnieres() == []
     f.construire_tout()   # الصفحات تُبنى عند أول فتح (2026-11-21): نبنيها كلها لفحص أزرار الحذف
     rouges = [b for b in f.findChildren(QPushButton) if b.text().startswith("حذف")]
     assert rouges and all(b.objectName() == "danger" and not b.icon().isNull() for b in rouges)
