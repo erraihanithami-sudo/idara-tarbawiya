@@ -155,7 +155,7 @@ def test_navigation_deroulante(app, config_tmp):
     assert [l for _, l in SECTIONS[2][1]] == ["معلومات الأطر", "تدبير الفائض", "الرخص", "المحاضر",
                                          "طلبات الموظفين والورقة الشخصية", "أعوان الحراسة والنظافة",
                                          "طلب ملف أستاذ وإرساله", "الترقية في الرتبة",
-                                         "الترقية في الدرجة بالاختيار", "الترقية بالامتحان المهني"]
+                                         "الترقية في الدرجة بالاختيار", "الامتحان المهني"]
     assert [l for _, l in SECTIONS[0][1]] == ["لوحة القيادة", "مفكرة المدير", "روابط المنصات المهمة", "شاشة العرض", "إحصائيات المؤسسة", "برنامج العمل السنوي والتذكيرات",
                                          "الأداء العام للمؤسسة", "تتبع الغياب", "مجالس المؤسسة",
                                          "السبورة المرجعية"]
@@ -3416,13 +3416,19 @@ def test_tarqiya_trois_pages(app, config_tmp, monkeypatch):
     c = f.page_tarqiya_choix
     c.c_annee.setCurrentIndex(c.c_annee.findData(2025))
     assert c.table.rowCount() == 2 and c.table.item(0, 6).text() == tq.GX
+    # عرض موزون: الأعمدة لا تتجاوز عرض الجدول، والملاحظات أضيق من الاسم، والرؤوس على سطرين
+    c.table.resize(900, 400)
+    c.ajuster_colonnes()
+    ws = [c.table.columnWidth(j) for j in range(c.table.columnCount())]
+    assert sum(ws) <= c.table.viewport().width() + c.table.columnCount() and ws[-1] < ws[0]
+    assert c.table.horizontalHeaderItem(5).text() == "الأقدمية\nفي الدرجة"
     fi = c.ouvrir_promotion(0)
     assert p.ouvrir_promotion(None) is None
     assert c.c_grade.currentText() == tq.GX and c.c_echelon.currentText() == "1" and c.c_date.iso() == ""
     assert not c.enregistrer_promotion() and fi.isVisible() and "إجباري" in c.msg_promo.text()
     fi.hide()
     assert c.generer() is not None and len(ouverts) == 1
-    f.aller_a("الترقية بالامتحان المهني")
+    f.aller_a("الامتحان المهني")
     x = f.page_tarqiya_examen
     assert x.annee() == tq.annee_defaut("examen")
     x.c_annee.setCurrentIndex(x.c_annee.findData(2026))

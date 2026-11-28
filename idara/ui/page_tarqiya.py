@@ -6,9 +6,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QComboBox, QFormLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QFormLayout, QHBoxLayout, QHeaderView, QLabel, QVBoxLayout, QWidget
 
 from idara.services import bureautique
 from idara.services import personnel as rh
@@ -35,6 +35,17 @@ COLONNES = {
                "ملاحظات"],
 }
 COULEURS = {"rang": "#1565C0", "choix": "#6A1B9A", "examen": "#C62828"}
+# عناوين الأعمدة على سطرين في الشاشة
+ENTETES_2L = {"الاسم الكامل": "الاسم\nالكامل", "رقم التأجير": "رقم\nالتأجير", "الدرجة الحالية": "الدرجة\nالحالية",
+              "الرتبة الحالية": "الرتبة\nالحالية", "الرتبة المرتقبة": "الرتبة\nالمرتقبة",
+              "تاريخ الاستحقاق": "تاريخ\nالاستحقاق", "الأقدمية في الدرجة": "الأقدمية\nفي الدرجة",
+              "الدرجة المرتقبة": "الدرجة\nالمرتقبة", "تاريخ الدرجة الثانية": "تاريخ الدرجة\nالثانية",
+              "الأقدمية في 31 دجنبر": "الأقدمية في\n31 دجنبر"}
+# الأوزان النسبية لعرض الأعمدة
+POIDS = {"الاسم الكامل": 1.6, "رقم التأجير": 0.9, "الدرجة": 1.0, "الدرجة الحالية": 1.0, "التخصص": 0.8,
+         "الرتبة الحالية": 0.9, "الرتبة": 0.6, "تاريخها": 1.0, "تاريخ الدرجة الثانية": 1.0, "النسق": 0.8,
+         "الرتبة المرتقبة": 1.0, "تاريخ الاستحقاق": 1.0, "الأقدمية في الدرجة": 1.25, "الأقدمية في 31 دجنبر": 1.25,
+         "الدرجة المرتقبة": 1.15, "التقييد": 1.0, "ملاحظات": 1.3}
 
 
 def liste_fixe(valeurs) -> QComboBox:
@@ -89,20 +100,18 @@ class PageTarqiya(QWidget):
         self.table = tableau(COLONNES[type_], etirer=len(COLONNES[type_]) - 1)
         self.table.setMinimumHeight(320)
         self.table.setWordWrap(True)
-        # أعمدة بعرض ثابت، والعمود الأخير يأخذ الباقي ويلتف نصه، حتى لا يتجاوز الجدول عرض الصفحة
-        from PySide6.QtWidgets import QHeaderView
+        # رؤوس على سطرين حتى لا تتداخل، وعرض موزون للأعمدة على عرض الجدول (الملاحظات أضيق ويلتف نصها)
+        for j, nom in enumerate(COLONNES[type_]):
+            it = self.table.horizontalHeaderItem(j)
+            if it is not None:
+                it.setText(ENTETES_2L.get(nom, nom))
         hh = self.table.horizontalHeader()
-        hh.setMinimumSectionSize(40)   # الحد الأدنى الافتراضي (نحو 110) يمنع الأعمدة الضيقة
-        largeurs = {"الاسم الكامل": 150, "رقم التأجير": 80, "الدرجة": 95, "الدرجة الحالية": 95, "التخصص": 70,
-                    "الرتبة الحالية": 90, "الرتبة": 50, "تاريخها": 85, "تاريخ الدرجة الثانية": 105, "النسق": 65,
-                    "الرتبة المرتقبة": 115, "الأقدمية في الدرجة": 110, "الأقدمية في 31 دجنبر": 110,
-                    "الدرجة المرتقبة": 100, "التقييد": 95}
-        self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        cols = COLONNES[type_]
-        for j, nom in enumerate(cols[:-1]):
+        hh.setMinimumSectionSize(40)
+        for j in range(len(COLONNES[type_])):
             hh.setSectionResizeMode(j, QHeaderView.Interactive)
-            self.table.setColumnWidth(j, largeurs.get(nom, 110))
-        hh.setSectionResizeMode(len(cols) - 1, QHeaderView.Stretch)
+        hh.setStretchLastSection(False)
+        self.poids = [POIDS.get(nom, 1.0) for nom in COLONNES[type_]]
+        self.table.installEventFilter(self)
         self.table.setTextElideMode(Qt.ElideNone)
         self.table.itemDoubleClicked.connect(lambda it: self.ouvrir_promotion(it.row()))
         if type_ == "examen":
@@ -147,6 +156,21 @@ class PageTarqiya(QWidget):
         self._fiche_promotion()
         self._fiche_rythme()
         self.rafraichir()
+
+    def eventFilter(self, obj, ev):  # noqa: N802 (اسم Qt)
+        if obj is self.table and ev.type() == QEvent.Resize:
+            self.ajuster_colonnes()
+        return super().eventFilter(obj, ev)
+
+    def ajuster_colonnes(self) -> None:
+        """يوزع عرض الجدول على الأعمدة حسب أوزانها."""
+        w = self.table.viewport().width()
+        if w <= 0:
+            return
+        total = sum(self.poids)
+        for j, p in enumerate(self.poids):
+            self.table.setColumnWidth(j, max(40, int(w * p / total)))
+        self.table.resizeRowsToContents()
 
     # ---------- النوافذ ----------
     def _fiche_promotion(self) -> None:
@@ -227,7 +251,7 @@ class PageTarqiya(QWidget):
                 if self.type_ == "choix" and j == 7 and c.sans_quota:
                     it.setForeground(QColor("#2E7D32"))
                 self.table.setItem(i, j, it)
-        self.table.resizeRowsToContents()
+        self.ajuster_colonnes()
         n = len(self.lignes)
         self.l_compte.setText(f"{n} معني(ة) برسم سنة {y}" if n else f"لا معنيين برسم سنة {y} حسب المعطيات المسجلة")
         ex = tq.EXAMENS.get(y)

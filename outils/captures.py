@@ -555,7 +555,7 @@ def main(sortie: Path) -> None:
     # ترقية الأساتذة (2026-11-28)
     try:
         for _k, _lib in (("rang", "الترقية في الرتبة"), ("choix", "الترقية بالاختيار"),
-                         ("examen", "الترقية بالامتحان المهني")):
+                         ("examen", "الامتحان المهني")):
             f.aller_a(_lib)
             photo(f, f"67_tarqiya_{_k}")
     except Exception as e:  # noqa: BLE001
