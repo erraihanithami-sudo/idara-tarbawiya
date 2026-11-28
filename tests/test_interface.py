@@ -2122,7 +2122,7 @@ def test_themes_recherche_guide_statistiques(app, config_tmp):
     f = _fenetre_avec_eleves(config_tmp)
     # عدّاد الصفحات الفرعية بجانب كل قسم
     i = [t for t, _ in SECTIONS].index("الموارد البشرية")
-    assert f.boutons[i].l_badge.text() == "7" and not f.boutons[i].l_badge.isHidden()
+    assert f.boutons[i].l_badge.text() == "10" and not f.boutons[i].l_badge.isHidden()
     # البحث
     assert f.filtrer_nav("رخص") == ["الرخص"] and not f.boutons[i].isHidden()
     assert all(b.isHidden() for k, b in enumerate(f.boutons) if k != i)
