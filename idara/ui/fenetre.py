@@ -1325,6 +1325,11 @@ class FenetrePrincipale(QMainWindow):
                 cible = normaliser_recherche(f"{lib} {titre} {page} {MOTS_CLES.get(page, '')}")
                 if mots and all(m in cible for m in mots):
                     res.append(page)
+        # الصفحة التي اسمها هو النص المكتوب أولاً (مثل «الامتحان» قبل «الترقية بالامتحان المهني»)
+        q = normaliser_recherche(texte).strip()
+        libs = {pg: lb for _, fils in SECTIONS for pg, lb in fils}
+        res.sort(key=lambda pg: 0 if q in (normaliser_recherche(pg).strip(), normaliser_recherche(libs[pg]).strip())
+                 else 1)
         return res
 
     def resultats_personnes(self, texte: str, limite: int = 8) -> list[tuple[str, int, str]]:
