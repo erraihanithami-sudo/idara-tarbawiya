@@ -30,6 +30,8 @@ def test_regles_de_base():
     assert tq.rang_au(tq.G1, 5, date(2020, 1, 1), date(2025, 12, 31)) == (7, date(2024, 1, 1))
     assert tq.annee_defaut("rang", date(2026, 11, 28)) == 2025 and tq.annee_defaut("examen", date(2026, 11, 28)) == 2026
     assert "13" in rh.ECHELONS and tq._indice(tq.G1, 13) == 704 and tq._indice(tq.G2, 11) == 564
+    assert tq._ans(6) == "6 سنوات" and tq._ans(2.5) == "سنتان و6 أشهر" and tq._ans(11) == "11 سنة"
+    assert tq._ans(1 + 1 / 12) == "سنة وشهر" and tq._ans(0) == "أقل من شهر"
 
 
 def test_rang(base):  # noqa: F811

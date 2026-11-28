@@ -393,12 +393,25 @@ def historique(conn, pid: int | None = None) -> list[dict]:
 
 # ---------- الوثائق ----------
 
+def _compte(n: int, un: str, deux: str, pluriel: str, accusatif: str) -> str:
+    """العدد والمعدود بالعربية: سنة، سنتان، 3 سنوات، 11 سنة."""
+    if n == 1:
+        return un
+    if n == 2:
+        return deux
+    if 3 <= n <= 10:
+        return f"{n} {pluriel}"
+    return f"{n} {accusatif}"
+
+
 def _ans(v: float) -> str:
     a = int(v + 1e-9)
     m = int(round((v - a) * 12))
     if m == 12:
         a, m = a + 1, 0
-    return f"{a} سنة" + (f" و{m} أشهر" if m else "")
+    ta = _compte(a, "سنة", "سنتان", "سنوات", "سنة") if a else ""
+    tm = _compte(m, "شهر", "شهران", "أشهر", "شهراً") if m else ""
+    return " و".join(x for x in (ta, tm) if x) or "أقل من شهر"
 
 
 def _doc(conn, dossier, paysage: bool = False):

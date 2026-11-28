@@ -86,9 +86,22 @@ class PageTarqiya(QWidget):
 
         # اللائحة
         c, v = carte("الأساتذة المعنيون")
-        self.table = tableau(COLONNES[type_], etirer=len(COLONNES[type_]) - 1 if type_ != "rang" else 0)
+        self.table = tableau(COLONNES[type_], etirer=len(COLONNES[type_]) - 1)
         self.table.setMinimumHeight(320)
         self.table.setWordWrap(True)
+        # أعمدة بعرض ثابت، والعمود الأخير يأخذ الباقي ويلتف نصه، حتى لا يتجاوز الجدول عرض الصفحة
+        from PySide6.QtWidgets import QHeaderView
+        hh = self.table.horizontalHeader()
+        largeurs = {"الاسم الكامل": 170, "رقم التأجير": 90, "الدرجة": 110, "الدرجة الحالية": 110, "التخصص": 80,
+                    "الرتبة الحالية": 100, "الرتبة": 60, "تاريخها": 95, "تاريخ الدرجة الثانية": 120, "النسق": 75,
+                    "الرتبة المرتقبة": 130, "الأقدمية في الدرجة": 130, "الأقدمية في 31 دجنبر": 130,
+                    "الدرجة المرتقبة": 115, "التقييد": 120}
+        cols = COLONNES[type_]
+        for j, nom in enumerate(cols[:-1]):
+            hh.setSectionResizeMode(j, QHeaderView.Interactive)
+            self.table.setColumnWidth(j, largeurs.get(nom, 110))
+        hh.setSectionResizeMode(len(cols) - 1, QHeaderView.Stretch)
+        self.table.setTextElideMode(Qt.ElideNone)
         self.table.itemDoubleClicked.connect(lambda it: self.ouvrir_promotion(it.row()))
         if type_ == "examen":
             from PySide6.QtWidgets import QAbstractItemView
