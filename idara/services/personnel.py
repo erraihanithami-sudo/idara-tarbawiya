@@ -333,14 +333,19 @@ def suggestions(conn: sqlite3.Connection, champ: str) -> list[str]:
         f"GROUP BY {champ} ORDER BY n DESC, {champ}")]
 
 
-def classes_annee(conn: sqlite3.Connection) -> list[sqlite3.Row]:
-    """أقسام السنة الجارية مع عدد تلاميذها الحاضرين (مسجل أو وافد)."""
+def classes_annee(conn: sqlite3.Connection, unite: str | None = None) -> list[sqlite3.Row]:
+    """أقسام السنة الجارية مع عدد تلاميذها الحاضرين (مسجل أو وافد).
+    unite: اسم الوحدة المدرسية؛ إن أُعطي لا تُرجع إلا أقسامها (قرار المدير 2026-11-28)."""
+    filtre, params = "", [_annee_id(conn)]
+    if unite:
+        filtre = " AND c.unite_id = (SELECT id FROM unite_scolaire WHERE nom_ar=?)"
+        params.append(unite)
     return conn.execute(
         "SELECT c.id, c.code, (SELECT COUNT(*) FROM inscription i WHERE i.classe_id=c.id "
         "AND i.statut IN ('inscrit','arrive')) AS effectif, "
         "(SELECT GROUP_CONCAT(p.prenom_ar || ' ' || p.nom_ar, '، ') FROM affectation_classe a "
         " JOIN personnel p ON p.id=a.personnel_id WHERE a.classe_id=c.id AND p.statut='actif') AS enseignants "
-        "FROM classe c WHERE c.annee_id=? ORDER BY c.code", (_annee_id(conn),)).fetchall()
+        "FROM classe c WHERE c.annee_id=?" + filtre + " ORDER BY c.code", params).fetchall()
 
 
 def enseignement(conn: sqlite3.Connection, p: Personnel) -> dict:

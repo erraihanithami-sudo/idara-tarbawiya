@@ -188,6 +188,7 @@ class PagePersonnel(QWidget):
         sl.addStretch()
         self.categorie = QComboBox()
         self.unite = QComboBox()
+        self.unite.currentIndexChanged.connect(lambda _: self._changer_unite())
         self.date_aff = ChampDate()
 
         self.etiquettes = {}
@@ -534,7 +535,14 @@ class PagePersonnel(QWidget):
     def _remplir_classes(self, coches: list[int]) -> None:
         self.classes.blockSignals(True)
         self.classes.clear()
-        for r in rh.classes_annee(self.f.conn):
+        # قرار المدير 2026-11-28: لا تظهر إلا أقسام الوحدة المدرسية المختارة؛
+        # قسم مسند من وحدة أخرى يبقى ظاهراً كي لا يُلغى إسناده دون علم المستعمل.
+        unite = self.unite.currentData() or None
+        lignes = list(rh.classes_annee(self.f.conn, unite))
+        if unite and coches:
+            vus = {r["id"] for r in lignes}
+            lignes += [r for r in rh.classes_annee(self.f.conn) if r["id"] in coches and r["id"] not in vus]
+        for r in lignes:
             texte = f"{r['code']}  ·  {r['effectif']} تلميذاً"
             if r["enseignants"] and r["id"] not in coches:
                 texte += f"  ·  مسند إلى: {r['enseignants']}"
@@ -544,8 +552,15 @@ class PagePersonnel(QWidget):
             it.setCheckState(Qt.Checked if r["id"] in coches else Qt.Unchecked)
             self.classes.addItem(it)
         if not self.classes.count():
-            self.classes.addItem("لا أقسام في السنة الجارية بعد (استورد لوائح مسار).")
+            self.classes.addItem("لا أقسام لهذه الوحدة في السنة الجارية." if unite
+                                 else "لا أقسام في السنة الجارية بعد (استورد لوائح مسار).")
         self.classes.blockSignals(False)
+
+    def _changer_unite(self) -> None:
+        if not hasattr(self, "classes"):
+            return
+        self._remplir_classes(self.classes_cochees())
+        self._maj_enseignement()
 
     def classes_cochees(self) -> list[int]:
         return [self.classes.item(i).data(Qt.UserRole) for i in range(self.classes.count())

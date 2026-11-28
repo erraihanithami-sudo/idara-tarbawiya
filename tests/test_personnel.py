@@ -282,3 +282,18 @@ def test_supprimer_personnel(base):
                  (pid,))
     with pytest.raises(rh.ErreurPersonnel, match="تأطير أندية"):
         rh.supprimer(base, pid)
+
+
+def test_classes_filtrees_par_unite(base):
+    """قرار المدير 2026-11-28: بطاقة الموظف لا تعرض إلا أقسام الوحدة المختارة."""
+    u1, u2 = (base.execute("SELECT id FROM unite_scolaire WHERE nom_ar=?", (n,)).fetchone()[0]
+              for n in ("الوحدة المركزية", "وحدة فرعية"))
+    c1, c2 = _classe(base, "PS1-PS2"), _classe(base, "4APG-5APG-6APG")
+    base.execute("UPDATE classe SET unite_id=? WHERE id=?", (u1, c1))
+    base.execute("UPDATE classe SET unite_id=? WHERE id=?", (u2, c2))
+    assert c1 in {r["id"] for r in rh.classes_annee(base, "الوحدة المركزية")}
+    assert c2 not in {r["id"] for r in rh.classes_annee(base, "الوحدة المركزية")}
+    assert c2 in {r["id"] for r in rh.classes_annee(base, "وحدة فرعية")}
+    assert c1 not in {r["id"] for r in rh.classes_annee(base, "وحدة فرعية")}
+    assert {r["id"] for r in rh.classes_annee(base)} >= {c1, c2}
+    assert rh.classes_annee(base, "وحدة غير موجودة") == []

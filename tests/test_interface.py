@@ -1999,6 +1999,41 @@ def test_lauha_qiyada_et_boutons_suppression(app, config_tmp):
     f.close()
 
 
+def test_personnel_classes_de_l_unite(app, config_tmp):
+    """قرار المدير 2026-11-28: اختيار الوحدة المدرسية في بطاقة الموظف يحصر الأقسام في أقسامها."""
+    f = _fenetre_avec_eleves(config_tmp)
+    f.aller_a("الموارد البشرية")
+    p = f.page_rh
+    f.conn.execute("INSERT OR IGNORE INTO unite_scolaire(nom_ar) VALUES ('وحدة س'), ('وحدة ص')")
+    us, up = (f.conn.execute("SELECT id FROM unite_scolaire WHERE nom_ar=?", (n,)).fetchone()[0]
+              for n in ("وحدة س", "وحدة ص"))
+    ids = [r[0] for r in f.conn.execute("SELECT id FROM classe ORDER BY id")]
+    assert len(ids) >= 2
+    f.conn.execute("UPDATE classe SET unite_id=?", (up,))
+    f.conn.execute("UPDATE classe SET unite_id=? WHERE id=?", (us, ids[0]))
+    p.nouveau()
+    p.unite.blockSignals(True)
+    for n in ("وحدة س", "وحدة ص"):
+        if p.unite.findData(n) < 0:
+            p.unite.addItem(n, n)
+    p.unite.blockSignals(False)
+    ids_affiches = lambda: [p.classes.item(i).data(Qt.UserRole) for i in range(p.classes.count())]  # noqa: E731
+    p.unite.setCurrentIndex(p.unite.findData("وحدة س"))
+    assert ids_affiches() == [ids[0]]
+    p.classes.item(0).setCheckState(Qt.Checked)
+    p.unite.setCurrentIndex(p.unite.findData("وحدة ص"))
+    # القسم المسند من وحدة أخرى يبقى ظاهراً ومؤشراً كي لا يضيع إسناده
+    assert ids[0] in ids_affiches() and set(ids[1:]) <= set(ids_affiches())
+    assert p.classes_cochees() == [ids[0]]
+    p.classes.item(ids_affiches().index(ids[0])).setCheckState(Qt.Unchecked)
+    p.unite.setCurrentIndex(p.unite.findData("وحدة ص"))
+    p.unite.setCurrentIndex(p.unite.findData("وحدة س"))
+    p.unite.setCurrentIndex(p.unite.findData("وحدة ص"))
+    assert ids[0] not in ids_affiches()
+    p.unite.setCurrentIndex(0)   # دون وحدة: كل الأقسام
+    assert set(ids) <= set(ids_affiches())
+
+
 def test_personnel_import_xml(app, config_tmp):
     from tests.fabrique_rh_xml import xml_rh
     f = _fenetre_avec_eleves(config_tmp)
