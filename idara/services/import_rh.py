@@ -47,7 +47,7 @@ LIBELLES = {"nom_ar": "النسب", "prenom_ar": "الاسم", "nom_fr": "الن
             "telephone": "الهاتف", "date_naissance": "تاريخ الازدياد", "date_recrutement": "تاريخ التوظيف",
             "date_affectation": "تاريخ التعيين بالمؤسسة",
             "date_affectation_direction": "تاريخ التعيين بالمديرية الإقليمية",
-            "date_affectation_academie": "تاريخ التعيين بالأكاديمية"}
+            "date_affectation_academie": "تاريخ التعيين بالأكاديمية", "unite": "الوحدة المدرسية"}
 _NOMS = ("nom_ar", "prenom_ar", "nom_fr", "prenom_fr")
 # معطيات يدبّرها المدير محلياً: يملؤها الملف إن كانت فارغة فقط، ولا يغيّرها عند إعادة الاستيراد
 # (ملاحظة المدير 2026-11-03: ساعات العمل المدخلة يدوياً كانت تُستبدل بقيمة جدول الخدمة)
@@ -230,6 +230,142 @@ def lire_xml(source) -> list[Agent]:
     return agents
 
 
+# ---------- صيغة Excel المستخرجة من منصة «تبليغ» (طلب المدير 2026-11-29) ----------
+# ورقة واحدة، سطر لكل موظف، ورؤوس الأعمدة رموز ثابتة: COD_AG، CIN، NOM_AR، PRENOM_AR، NOM_FR، PRENOM_FR، SEX،
+# DATE_NAISSANCE، CD_ETAB، LIBELLE_AR_AFF (مؤسسة التعيين)، DATE_DEBUT_AFF، ADRESSE_AR/FR، PPR_NUM، CD_DISCIPLINE،
+# LL_DISCIP، CD_CYCLE، TEL، EMAIL... لا يتضمن الملف الإطار ولا الدرجة ولا الرتبة: تبقى كما هي أو تُملأ يدوياً.
+# لا يُحفظ من الملف رقم الحساب البنكي (RIB) ولا الوضعية العائلية.
+
+COLONNES_TABLIGH = {"COD_AG", "CIN", "NOM_AR", "PRENOM_AR", "PPR_NUM"}
+_DISCIP_ADMIN = ("ADMINISTRATIVE", "ADMINISTRATION", "GESTION")
+
+_SQUELETTE_AR = {"ب": "B", "ت": "T", "ث": "T", "ط": "T", "ج": "J", "ح": "H", "خ": "H", "ه": "H", "د": "D", "ذ": "D",
+                 "ض": "D", "ظ": "D", "ر": "R", "ز": "Z", "س": "S", "ص": "S", "ش": "S", "ف": "F", "ق": "K", "ك": "K",
+                 "ل": "L", "م": "M", "ن": "N", "و": "W", "ي": "Y", "ى": "", "غ": "G", "ع": ""}
+
+
+def _squelette_ar(t: str) -> str:
+    return "".join(_SQUELETTE_AR.get(c, "") for c in t)
+
+
+def _squelette_fr(t: str) -> str:
+    t = t.upper().replace("OU", "W").replace("CH", "S").replace("KH", "H").replace("GH", "G").replace("DJ", "J")
+    tr = {"B": "B", "T": "T", "D": "D", "R": "R", "Z": "Z", "S": "S", "C": "S", "J": "J", "H": "H", "F": "F",
+          "Q": "K", "K": "K", "G": "K", "L": "L", "M": "M", "N": "N", "W": "W", "Y": "Y", "X": "KS"}
+    return "".join(tr.get(c, "") for c in t)
+
+
+def _proche(ar: str, fr: str) -> float:
+    from difflib import SequenceMatcher
+    a, b = _squelette_ar(ar), _squelette_fr(fr)
+    if not a or not b:
+        return 0.0
+    # ق تُكتب K أو G، وغ G: نقارن مع توحيد G/K
+    return SequenceMatcher(None, a.replace("G", "K"), b.replace("G", "K")).ratio()
+
+
+def ordre_noms_ar(nom_ar: str, prenom_ar: str, nom_fr: str, prenom_fr: str) -> tuple[str, str, bool]:
+    """في ملف تبليغ يرد النسب والاسم بالعربية مقلوبين في بعض الأسطر. يُعاد ترتيبهما بمطابقة النطق مع الخانتين
+    الفرنسيتين. يرجع (النسب، الاسم، هل قُلبا)."""
+    if not (nom_ar and prenom_ar and nom_fr and prenom_fr):
+        return nom_ar, prenom_ar, False
+    garder = _proche(nom_ar, nom_fr) + _proche(prenom_ar, prenom_fr)
+    inverser = _proche(nom_ar, prenom_fr) + _proche(prenom_ar, nom_fr)
+    if inverser > garder + 0.15:
+        return prenom_ar, nom_ar, True
+    return nom_ar, prenom_ar, False
+
+
+def _cellule_date(x) -> str:
+    if x is None or x == "":
+        return ""
+    if hasattr(x, "strftime"):
+        d = x.strftime("%Y-%m-%d")
+    else:
+        d = str(x).strip()[:10]
+    if len(d) == 10 and d[4] == "-" and d[7] == "-" and not d.startswith("2100"):
+        return d
+    return ""
+
+
+def lire_tabligh(source) -> list[Agent]:
+    """ملف Excel لتصدير الموظفين من منصة «تبليغ» (AGENT_xxxx.xlsx)."""
+    import openpyxl
+    try:
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            # دون read_only: ملفات تبليغ تحمل أبعاد ورقة خاطئة فلا يُقرأ إلا سطرها الأول
+            wb = openpyxl.load_workbook(source, data_only=True)
+    except Exception as e:  # noqa: BLE001
+        raise ErreurImportRH("تعذرت قراءة الملف: ليس ملف Excel صالحاً.") from e
+    ws = wb.worksheets[0]
+    rows = ws.iter_rows(values_only=True)
+    tete = [str(c or "").strip().upper() for c in next(rows, [])]
+    if not COLONNES_TABLIGH <= set(tete):
+        raise ErreurImportRH("الملف ليس تصدير الموظفين من منصة تبليغ (لم يُعثر على الأعمدة COD_AG وCIN "
+                             "وNOM_AR وPRENOM_AR وPPR_NUM في السطر الأول).")
+    agents = []
+    for r in rows:
+        if not any(c not in (None, "") for c in r):
+            continue
+        c = {k: (" ".join(str(r[i]).split()) if i < len(r) and r[i] not in (None, "") and not hasattr(r[i], "strftime")
+                 else (r[i] if i < len(r) else None)) for i, k in enumerate(tete) if k}
+        v: dict = {}
+        notes: list[str] = []
+        v["ppr"] = str(c.get("PPR_NUM") or c.get("COD_AG") or "").strip()
+        v["cin"] = str(c.get("CIN") or "").replace(" ", "").upper()
+        nom_ar, prenom_ar = str(c.get("NOM_AR") or "").strip(), str(c.get("PRENOM_AR") or "").strip()
+        nom_fr, prenom_fr = str(c.get("NOM_FR") or "").strip(), str(c.get("PRENOM_FR") or "").strip()
+        if nom_ar and not prenom_ar:
+            nom_ar, prenom_ar = _separer_ar(nom_ar)
+        if nom_fr and not prenom_fr:
+            nom_fr, prenom_fr = _separer(nom_fr)
+        nom_ar, prenom_ar, inverse = ordre_noms_ar(nom_ar, prenom_ar, nom_fr, prenom_fr)
+        if inverse:
+            notes.append("قُلب النسب والاسم بالعربية ليطابقا الخانتين الفرنسيتين: تحقّق منهما.")
+        v.update(nom_ar=nom_ar, prenom_ar=prenom_ar, nom_fr=nom_fr, prenom_fr=prenom_fr)
+        sexe = str(c.get("SEX") or "").upper()
+        v["sexe"] = sexe if sexe in ("M", "F") else ""
+        v["date_naissance"] = _cellule_date(c.get("DATE_NAISSANCE"))
+        v["date_affectation"] = _cellule_date(c.get("DATE_DEBUT_AFF"))
+        v["adresse"] = str(c.get("ADRESSE_AR") or c.get("ADRESSE_FR") or "").strip()
+        v["telephone"] = str(c.get("TEL") or "").replace(" ", "").replace(".", "").replace("-", "")
+        disc, ll_disc = str(c.get("CD_DISCIPLINE") or "").zfill(4), str(c.get("LL_DISCIP") or "").upper()
+        cycle = str(c.get("CD_CYCLE") or "").strip()
+        if any(k in ll_disc for k in _DISCIP_ADMIN):
+            v["categorie"] = "autre"
+            v["_admin"] = True
+            notes.append(f"التخصص «{c.get('LL_DISCIP')}»: إطار إداري؛ الفئة تُصحَّح يدوياً عند الحاجة.")
+        elif disc in _MATIERES or cycle == "10":
+            v["categorie"] = "enseignant"
+            if disc in _MATIERES:
+                v["matiere"] = _MATIERES[disc]
+        else:
+            v["categorie"] = "autre"
+            notes.append("لا تخصص ولا سلك في الملف: الفئة «آخرون» تُصحَّح يدوياً.")
+        v["fonction"] = rh.fonction_par_defaut(v["categorie"])
+        if cycle in _CYCLES and v["categorie"] == "enseignant":
+            v["cycle"] = _CYCLES[cycle]
+        lib_aff = str(c.get("LIBELLE_AR_AFF") or "").strip()
+        if lib_aff:
+            v["_affectation"] = lib_aff
+        agents.append(Agent({k: x for k, x in v.items() if x not in ("", None)}, notes))
+    if not agents:
+        raise ErreurImportRH("لا موظفين في الملف.")
+    return agents
+
+
+def lire_fichier(source) -> list[Agent]:
+    """XML (تصدير الموارد البشرية) أو Excel (تصدير منصة تبليغ) حسب امتداد الملف أو محتواه."""
+    if isinstance(source, bytes):
+        return lire_xml(source)
+    nom = str(source).lower()
+    if nom.endswith((".xlsx", ".xlsm")):
+        return lire_tabligh(source)
+    return lire_xml(source)
+
+
 def _existant(conn: sqlite3.Connection, v: dict) -> int | None:
     for k in ("ppr", "cin"):
         if v.get(k):
@@ -250,10 +386,29 @@ def _affiche(k: str, x) -> str:
 
 
 def comparer(conn: sqlite3.Connection, agents: list[Agent]) -> list[Proposition]:
+    from idara.services import etablissement as etab_srv
+    unites = etab_srv.unites(conn)
+    d = etab_srv.directeur_actuel(conn)
     res = []
     for a in agents:
         v = a.valeurs
+        aff = v.pop("_affectation", "")
+        if aff and unites:
+            u = next((x for x in unites if " ".join(x.split()) == aff or aff in x), "")
+            if u:
+                v["unite"] = u
+            else:
+                a.notes.append(f"مؤسسة التعيين في الملف «{aff}» ليست من وحدات المؤسسة.")
+        admin = v.pop("_admin", False)
         pid = _existant(conn, v)
+        if admin and d is not None and (pid == d["id"] or (pid is None and (
+                {d["nom_ar"], d["prenom_ar"]} == {v.get("nom_ar"), v.get("prenom_ar")} or
+                (d["nom_fr"] and {(d["nom_fr"] or "").upper(), (d["prenom_fr"] or "").upper()} ==
+                 {v.get("nom_fr", "").upper(), v.get("prenom_fr", "").upper()})))):
+            pid = d["id"]   # المدير نفسه (تخصص إداري في ملف تبليغ): يُحدَّث سطره ولا يُكرَّر
+            v["categorie"] = "directeur"
+            v.pop("fonction", None)
+            a.notes[:] = [n for n in a.notes if "إطار إداري" not in n]
         if pid is None:
             if v.get("categorie") == "directeur":
                 res.append(Proposition(a, "ignore", raison="المدير يُسجَّل من «إعداد المؤسسة»؛ أضف رقم تأجيره "

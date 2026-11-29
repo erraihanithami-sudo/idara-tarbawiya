@@ -163,13 +163,16 @@ class PageTarl(QWidget):
         super().__init__()
         self.f = fenetre
         racine, self.message = _page("تتبع التعلمات الأساس",
-                                     "من تصدير مسار «مستويات التعلم»: توزيع التلاميذ على مستويات اللغة العربية واللغة "
+                                     "من تصدير مسار «مستويات التعلم» أو «نتائج الاختبار الخاص بتلاميذ المؤسسة» (ملف "
+                                     "للرائز القبلي وملف للبعدي): توزيع التلاميذ على مستويات اللغة العربية واللغة "
                                      "الفرنسية والرياضيات في رائزي الموضعة القبلي والبعدي، ونسبة بلوغ المستوى المتوقع.")
         self.setLayout(racine)
         c, v = carte()
         h = QHBoxLayout()
-        b = QPushButton("استيراد «مستويات التعلم» من مسار")
+        b = QPushButton("استيراد نتائج الرائزين من مسار")
         b.setObjectName("principal")
+        b.setToolTip("«مستويات التعلم» (ExportNiveauxApprentissage)، أو «نتائج الاختبار الخاص بتلاميذ المؤسسة» "
+                     "(Resultats_de_Soutien_des_élèves): يمكن اختيار ملفي القبلي والبعدي معاً.")
         b.clicked.connect(lambda: self.choisir())
         h.addWidget(b)
         h.addStretch()
@@ -260,7 +263,8 @@ class PageTarl(QWidget):
                 self.difficulte.setItem(i, j, cellule(v))
 
     def choisir(self) -> None:
-        fs, _ = QFileDialog.getOpenFileNames(self, "«مستويات التعلم» من مسار", "", "Excel (*.xlsx)")
+        fs, _ = QFileDialog.getOpenFileNames(self, "نتائج الرائزين من مسار (يمكن اختيار عدة ملفات)", "",
+                                             "Excel (*.xlsx)")
         if fs:
             self.importer([Path(x) for x in fs])
 

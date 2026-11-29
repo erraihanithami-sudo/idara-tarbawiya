@@ -71,6 +71,70 @@ class FichierNiveaux:
     parcours: list[tuple[str, str, str]] = field(default_factory=list)   # (القسم، المادة، المسار)
 
 
+def _lire_resultats_soutien(rows: list[list], entete: int, res: FichierNiveaux) -> bool:
+    """تصدير مسار «نتائج الاختبار الخاص بتلاميذ المؤسسة» (Resultats_de_Soutien_des_élèves، طلب المدير 2026-11-29):
+    ورقة واحدة، نوع الاختبار (القبلي أو البعدي) في الرأس، وتحت كل مادة أعمدة مستوياتها يؤشَّر فيها على المستوى بـ X،
+    ثم «الغياب» و«الأستاذ». يرجع False إن لم تكن الورقة بهذه الصيغة."""
+    epreuve = None
+    for r in rows[:entete]:
+        for j, c in enumerate(r):
+            n = normaliser(c)
+            suivant = next((x for x in r[j + 1:] if x not in (None, "")), None)
+            if "نوعالاختبار" in n and suivant:
+                epreuve = _epreuve(suivant)
+            elif "السنةالدراسية" in n and suivant:
+                res.annee = res.annee or str(suivant).strip()
+    tete, dessus = rows[entete], rows[entete - 1] if entete else []
+    colonnes, m_courante, ignores = [], None, set()
+    for j, c in enumerate(tete):
+        m = _matiere(dessus[j] if j < len(dessus) else None)
+        if m:
+            m_courante = m
+        elif dessus[j:j + 1] and dessus[j] not in (None, ""):
+            m_courante = None   # «الغياب»، «الأستاذ»...
+        if m_courante and c not in (None, ""):
+            can = niveau_canonique(m_courante, c)
+            if can:
+                colonnes.append((j, m_courante, can))
+            else:
+                ignores.add(f"{MATIERES[m_courante]}: «{' '.join(str(c).split())}»")
+    if epreuve is None or not colonnes:
+        return False
+    i_code = next(j for j, c in enumerate(tete) if normaliser(c) == "رقمالتلميذ")
+    i_nom = next((j for j, c in enumerate(tete) if "الإسم" in normaliser(c) or "الاسم" in normaliser(c)), i_code + 1)
+    i_classe = next((j for j, c in enumerate(tete) if normaliser(c) == "القسم"), None)
+    i_abs = next((j for j, c in enumerate(dessus) if normaliser(c) == "الغياب"), None)
+    for x in sorted(ignores):
+        res.alertes.append(f"عمود لم يُعتمد لأنه ليس من سلم المستويات: {x}.")
+    absents = 0
+    for r in rows[entete + 1:]:
+        code = str(r[i_code] or "").strip().upper() if i_code < len(r) else ""
+        if not code:
+            continue
+        if not MOTIF_CODE.match(code):
+            res.alertes.append(f"رمز غير صالح «{code}».")
+            continue
+        if i_abs is not None and i_abs < len(r) and r[i_abs] not in (None, ""):
+            absents += 1
+            continue
+        nom = " ".join(str(r[i_nom] or "").split()) if i_nom < len(r) else ""
+        classe = " ".join(str(r[i_classe] or "").split()) if i_classe is not None and i_classe < len(r) else ""
+        coches: dict[str, list[str]] = {}
+        for j, m, niv in colonnes:
+            if j < len(r) and str(r[j] or "").strip():
+                coches.setdefault(m, []).append(niv)
+        for m, nivs in coches.items():
+            v = max(nivs, key=lambda x: rang(m, x))
+            if len(nivs) > 1:
+                res.alertes.append(f"{code}: أكثر من مستوى مؤشَّر في {MATIERES[m]}، اعتُمد أعلاها «{v}».")
+            res.lignes.append((code, nom, classe or "غير محدد", None, m, epreuve, v))
+        if classe and classe not in res.classes:
+            res.classes.append(classe)
+    if absents:
+        res.alertes.append(f"{absents} تلميذاً مؤشَّراً غائباً في الرائز: لم تُسجَّل لهم مستويات.")
+    return True
+
+
 def lire_fichier(chemin: Path) -> FichierNiveaux:
     import openpyxl
     try:
@@ -112,6 +176,8 @@ def lire_fichier(chemin: Path) -> FichierNiveaux:
                 if m and v and any(k in normaliser(v) for k in ("المسار", "parcours")):
                     res.parcours.append((classe, m, " ".join(str(v).split())))
         tete, dessus = rows[entete], rows[entete - 1] if entete else []
+        if _lire_resultats_soutien(rows, entete, res):
+            continue
         i_code = next(j for j, c in enumerate(tete) if normaliser(c) == "رقمالتلميذ")
         i_nom = next((j for j, c in enumerate(tete) if "الإسم" in normaliser(c) or "الاسم" in normaliser(c)), i_code + 1)
         colonnes = []
@@ -181,6 +247,10 @@ def importer(conn: sqlite3.Connection, chemins: list[Path]) -> RapportTarl:
             for code, nom, classe, niv, m, ep, v in f.lignes:
                 codes.add(code)
                 e = conn.execute("SELECT id FROM eleve WHERE code_massar=?", (code,)).fetchone()
+                if niv is None and e:   # «نتائج الاختبار»: المستوى من تسجيل التلميذ في السنة
+                    n = conn.execute("SELECT n.code FROM inscription i JOIN niveau n ON n.id=i.niveau_id "
+                                     "WHERE i.eleve_id=? AND i.annee_id=?", (e[0], aid)).fetchone()
+                    niv = n[0] if n else None
                 conn.execute(
                     "INSERT INTO niveau_apprentissage(annee_id, code_massar, eleve_id, nom, classe, niveau, matiere, "
                     "epreuve, valeur) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(annee_id, code_massar, matiere, epreuve) "

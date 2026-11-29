@@ -2141,6 +2141,11 @@ def test_personnel_import_xml(app, config_tmp):
     assert p.importer_xml(xml_rh(), valider=True) == {"ajoutes": 0, "maj": 0}
     q = rh.lire(f.conn, pid)
     assert (q.unite, q.heures_hebdo) == (unite, 30)
+    # صيغة Excel تبليغ (طلب المدير 2026-11-29) من الزر نفسه
+    from tests.fabrique_tabligh import AGENTS as AG_T, classeur_tabligh
+    fic = classeur_tabligh(config_tmp / "AGENT_00000X.xlsx", AG_T[:2])
+    assert p.importer_xml(fic, valider=True) == {"ajoutes": 2, "maj": 0}
+    assert "ملف تبليغ" in p.message.text() and "الإطار والدرجة" in p.message.text()
     f.close()
 
 

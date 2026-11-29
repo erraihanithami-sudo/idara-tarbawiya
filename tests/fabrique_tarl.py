@@ -63,3 +63,42 @@ def classeur_groupes(chemin: Path, classes: dict[str, tuple[str, str, str]], ann
         ws.append([None, "X000000001", "أ", "ذكر", "01-01-2016", 17, "أقصوصة ", "Phrase (D.P)", "ضرب"])
     wb.save(chemin)
     return chemin
+
+
+def classeur_resultats_soutien(chemin: Path, eleves: list[tuple], epreuve="رائز الموضعة القبلي", annee="2026/2027",
+                               groupe="1APG-2APG-3APG") -> Path:
+    """تصدير مسار «نتائج الاختبار الخاص بتلاميذ المؤسسة» وهمي (بنية Resultats_de_Soutien_des_élèves):
+    eleves: (الرمز، الاسم، القسم، مستوى العربية، مستوى الفرنسية، مستوى الرياضيات، غائب) — المستوى نص من السلم أو None."""
+    import datetime
+    ar, fr, ma = ["مبتدئ", "حرف", "كلمة", "فقرة"], ["débutant", "lettre", "Mot simple", "Mot avancé"], \
+        ["مبتدئ ", "رقم واحد", "رقمان", "جمع", "مسألة"]
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "ListResultSoutien"
+    ws.append(["A", "B", "C", "D", "E", "F", "G", "H"])
+    for _ in range(6):
+        ws.append([])
+    ws.append([None, None, None, None, "  نتائج  الاختبار الخاص بتلاميذ المؤسسة"])
+    ws.append([])
+    ws.append([])
+    ws.append([None, None, None, "الأكاديمية", "الجهة", None, None, "المديرية الإقليمية ", "إقليم: الإقليم", None, None,
+               "المؤسسة", "مدرسة تجريبية"])
+    ws.append([])
+    ws.append([None, None, None, "المادة", 1, "10", "0000000000", *(["0011"] * 4), *(["0012"] * 4), *(["0019"] * 4),
+               "0019_PLUS"])
+    ws.append([None] * 7 + [11, 12, 13, 14, 1, 2, 3, 4, 20, 21, 22, 23, -1])
+    ws.append([None, None, None, "السنة الدراسية", annee, None, None, "مجموعة الاختبار", groupe, None, None,
+               "نوع الاختبار", epreuve])
+    ws.append([])
+    ws.append([])
+    ws.append([None] * 7 + ["اللغة العربية", None, None, None, "اللغة الفرنسية", None, None, None, "الرياضيات",
+                            None, None, None, None, "الغياب", "الأستاذ"])
+    ws.append([None, None, None, "رقم التلميذ", "الإسم الكامل", "تاريخ الازدياد", "القسم", *ar, *fr, *ma])
+    for code, nom, classe, a, f, m, absent in eleves:
+        r = [None, None, None, code, nom, datetime.datetime(2019, 1, 1), classe]
+        for echelle, v in ((ar, a), (fr, f), (ma, m)):
+            r += ["X" if v is not None and e.strip() == v else None for e in echelle]
+        r += ["X" if absent else None, "أستاذ تجريبي"]
+        ws.append(r)
+    wb.save(chemin)
+    return chemin

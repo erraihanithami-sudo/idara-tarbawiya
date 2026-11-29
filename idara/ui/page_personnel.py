@@ -94,9 +94,11 @@ class PagePersonnel(QWidget):
         b.setObjectName("principal")
         b.clicked.connect(lambda: self.ouvrir_nouveau())
         h_ajout.addWidget(b)
-        # خيار ثانٍ: الاستيراد من ملف XML للموارد البشرية (طلب المدير 2026-11-03)
-        b_xml = QPushButton("استيراد من ملف XML")
-        b_xml.setToolTip("ملف تصدير الموارد البشرية (DsAgentExport). تُراجَع النتيجة قبل الاعتماد.")
+        # خيار ثانٍ: الاستيراد من ملف XML للموارد البشرية (طلب المدير 2026-11-03) أو من ملف Excel لمنصة تبليغ
+        # (طلب المدير 2026-11-29)
+        b_xml = QPushButton("استيراد من ملف XML أو Excel تبليغ")
+        b_xml.setToolTip("ملف تصدير الموارد البشرية (DsAgentExport.xml) أو ملف الموظفين المستخرج من منصة تبليغ "
+                         "(AGENT_xxxx.xlsx). تُراجَع النتيجة قبل الاعتماد.")
         b_xml.clicked.connect(self.choisir_xml)
         h_ajout.addWidget(b_xml)
         self.b_ouvrir = QPushButton("فتح ملف الموظف المحدد")
@@ -472,14 +474,15 @@ class PagePersonnel(QWidget):
         self._graphes.append(cont)
 
     def choisir_xml(self) -> None:
-        f, _ = QFileDialog.getOpenFileName(self, "ملف XML للموارد البشرية", "", "XML (*.xml)")
+        f, _ = QFileDialog.getOpenFileName(self, "ملف الموظفين: XML الموارد البشرية أو Excel تبليغ", "",
+                                           "ملفات الموظفين (*.xml *.xlsx);;XML (*.xml);;Excel تبليغ (*.xlsx)")
         if f:
             self.importer_xml(f)
 
     def importer_xml(self, source, valider: bool | None = None) -> dict | None:
         """يقرأ الملف ويعرض المراجعة؛ valider (للاختبار) يعتمد دون نافذة."""
         try:
-            props = irh.comparer(self.f.conn, irh.lire_xml(source))
+            props = irh.comparer(self.f.conn, irh.lire_fichier(source))
         except irh.ErreurImportRH as e:
             message(self.message, str(e), erreur=True)
             return None
@@ -496,8 +499,11 @@ class PagePersonnel(QWidget):
             message(self.message, str(e), erreur=True)
             self.rafraichir()
             return None
-        message(self.message, f"الاستيراد من ملف XML: أُضيف {n['ajoutes']} وحُدِّث {n['maj']}. "
-                              "أكمل ما لا يتضمنه الملف (التفتيش، الأقسام، أنصاف أيام العطلة...) من ملف كل موظف.")
+        tabligh = str(source).lower().endswith((".xlsx", ".xlsm")) if not isinstance(source, bytes) else False
+        message(self.message, f"الاستيراد من {'ملف تبليغ' if tabligh else 'ملف XML'}: أُضيف {n['ajoutes']} وحُدِّث "
+                              f"{n['maj']}. أكمل ما لا يتضمنه الملف ("
+                              + ("الإطار والدرجة والرتبة، " if tabligh else "")
+                              + "التفتيش، الأقسام، أنصاف أيام العطلة...) من ملف كل موظف.")
         self.rafraichir()
         return n
 
@@ -1134,7 +1140,7 @@ class DialogueImportRH(QDialog):
 
     def __init__(self, props: list, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("مراجعة الاستيراد من ملف XML")
+        self.setWindowTitle("مراجعة استيراد الموظفين")
         self.setLayoutDirection(Qt.RightToLeft)
         self.resize(900, 520)
         self.props = props
