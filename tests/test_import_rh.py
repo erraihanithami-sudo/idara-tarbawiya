@@ -122,20 +122,20 @@ def test_tabligh_excel(base, tmp_path):  # noqa: F811
     f = classeur_tabligh(tmp_path / "AGENT_00000X.xlsx")
     agents = irh.lire_fichier(f)
     v = {a.valeurs["ppr"]: a for a in agents}
-    assert v["9000001"].valeurs["nom_ar"] == "التجريبي" and v["9000001"].valeurs["matiere"] == "فرنسية"
+    assert v["8800001"].valeurs["nom_ar"] == "التجريبي" and v["8800001"].valeurs["matiere"] == "فرنسية"
     # المقلوبان بالعربية يُصحَّحان بمطابقة الفرنسية
-    k = v["9000002"]
+    k = v["8800002"]
     assert (k.valeurs["nom_ar"], k.valeurs["prenom_ar"]) == ("المثالي", "كريمة") and any("قُلب" in n for n in k.notes)
-    n = v["9000003"].valeurs
+    n = v["8800003"].valeurs
     assert (n["nom_ar"], n["prenom_ar"]) == ("الوهمي", "نادية") and n["matiere"] == "أمازيغية"
-    assert v["9000001"].valeurs["date_affectation"] == "2019-09-02" and "rib" not in v["9000001"].valeurs
+    assert v["8800001"].valeurs["date_affectation"] == "2019-09-02" and "rib" not in v["8800001"].valeurs
     props = irh.comparer(base, agents)
     etats = {p.agent.valeurs["ppr"]: p for p in props}
-    assert etats["9000001"].etat == "nouveau" and etats["9000001"].personnel.unite == "الوحدة المركزية"
-    assert etats["9000002"].personnel.unite == "وحدة فرعية"
+    assert etats["8800001"].etat == "nouveau" and etats["8800001"].personnel.unite == "الوحدة المركزية"
+    assert etats["8800002"].personnel.unite == "وحدة فرعية"
     # المدير (تخصص إداري) يُعرف باسمه فيُحدَّث سطره ولا يُكرَّر
-    d = etats["9000004"]
-    assert d.etat == "maj" and d.personnel.categorie == "directeur" and d.personnel.ppr == "9000004"
+    d = etats["8800004"]
+    assert d.etat == "maj" and d.personnel.categorie == "directeur" and d.personnel.ppr == "8800004"
     n_av = base.execute("SELECT COUNT(*) FROM personnel").fetchone()[0]
     r = irh.appliquer(base, props)
     assert r == {"ajoutes": 3, "maj": 1}
