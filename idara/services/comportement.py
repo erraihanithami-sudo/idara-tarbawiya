@@ -106,7 +106,8 @@ def convoquer(conn: sqlite3.Connection, dossier: DossierDonnees, obs_id: int,
     if r is None:
         raise ErreurComportement("الملاحظة غير موجودة.")
     try:
-        doc = el.generer_convocations(conn, dossier, [r["eleve_id"]])[0]
+        motifs, autre = dc.motifs_depuis(r["nature"])
+        doc = el.generer_convocations(conn, dossier, [r["eleve_id"]], {"motifs": motifs, "autre": autre})[0]
     except el.ErreurEleve as e:
         raise ErreurComportement(str(e)) from None
     with conn:

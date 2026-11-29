@@ -140,6 +140,91 @@ class DialogueStatut(QDialog):
         v.addWidget(b)
 
 
+class ZoneConvocation(QWidget):
+    """موعد الحضور وساعته وموضوع الاستدعاء (نموذج المدير 2026-11-29). ما يُترك فارغاً يُملأ باليد في الورقة."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        from PySide6.QtWidgets import QCheckBox
+        g = QGridLayout(self)
+        g.setContentsMargins(0, 0, 0, 0)
+        g.setHorizontalSpacing(14)
+        self.date_rdv = ChampDate()
+        self.heure = QLineEdit()
+        self.heure.setPlaceholderText("مثلاً 09:00")
+        self.heure.setMaxLength(12)
+        g.addWidget(etiquette("تاريخ الحضور", self.date_rdv), 0, 0)
+        g.addWidget(self.date_rdv, 1, 0)
+        g.addWidget(etiquette("الساعة", self.heure), 0, 1)
+        g.addWidget(self.heure, 1, 1)
+        t = QLabel("موضوع الاستدعاء")
+        t.setObjectName("etiquette")
+        g.addWidget(t, 2, 0, 1, 2)
+        self.cases = {}
+        for n, (k, lib) in enumerate(dc.MOTIFS_CONVOCATION.items()):
+            c = QCheckBox(lib)
+            self.cases[k] = c
+            g.addWidget(c, 3 + n // 2, n % 2)
+        self.autre = QLineEdit()
+        self.autre.setPlaceholderText("سبب آخر (اختياري)")
+        g.addWidget(self.autre, 3 + (len(self.cases) + 1) // 2, 0, 1, 2)
+
+    def options(self) -> dict:
+        return {"date_rdv": self.date_rdv.iso(), "heure": self.heure.text(),
+                "motifs": {k for k, c in self.cases.items() if c.isChecked()}, "autre": self.autre.text()}
+
+
+class DialogueConvocation(QDialog):
+    """استدعاء ولي أمر التلميذ أو التلاميذ المحددين: الموعد وموضوع الاستدعاء ثم التوليد."""
+
+    def __init__(self, page, ids: list[int]):
+        super().__init__(page)
+        self.page, self.ids = page, ids
+        self.setWindowTitle("استدعاء ولي الأمر")
+        self.setLayoutDirection(Qt.RightToLeft)
+        self.setModal(True)
+        self.setProperty("cederDocument", True)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(18, 16, 18, 16)
+        noms = "، ".join(el.nom_complet(el.fiche(page.f.conn, i)) for i in ids[:4])
+        if len(ids) > 4:
+            noms += f" و{len(ids) - 4} آخرين"
+        v.addWidget(entete("استدعاء ولي الأمر", noms))
+        self.zone = ZoneConvocation()
+        v.addWidget(self.zone)
+        self.message = QLabel()
+        self.message.setWordWrap(True)
+        self.message.hide()
+        v.addWidget(self.message)
+        h = QHBoxLayout()
+        h.addStretch()
+        b = QPushButton("إغلاق")
+        b.clicked.connect(self.reject)
+        h.addWidget(b)
+        self.b_generer = bouton_couleur("توليد الاستدعاء", "#4F46E5", "envoyer")
+        self.b_generer.clicked.connect(lambda: self.generer())
+        h.addWidget(self.b_generer)
+        v.addLayout(h)
+        self.resize(640, 460)
+
+    def ouvrir(self) -> None:
+        self.show()
+        self.raise_()
+
+    def generer(self):
+        try:
+            d = self.zone.options()
+        except ValueError:
+            message(self.message, "تاريخ الحضور غير صحيح.", True)
+            return None
+        docs = self.page.convocations(self.ids, d)
+        if docs:
+            self.accept()
+        else:
+            message(self.message, self.page.message.text(), True)
+        return docs
+
+
 class DialogueDocEleve(QDialog):
     """نافذة توليد وثيقة تلميذ (طلب المدير 2026-11-18): اختيار التلميذ أو التلاميذ، ثم معطيات الوثيقة، ثم التوليد."""
 
@@ -199,6 +284,12 @@ class DialogueDocEleve(QDialog):
                 self.choix.setCurrentIndex(prochaine)
             v.addWidget(c2)
             self.zone_vac = c2
+        self.zone_conv = None
+        if cle == "convocation":
+            c3, v3 = carte("موعد الحضور وموضوع الاستدعاء")
+            self.zone_conv = ZoneConvocation()
+            v3.addWidget(self.zone_conv)
+            v.addWidget(c3)
         self.message = QLabel()
         self.message.setWordWrap(True)
         self.message.hide()
@@ -262,7 +353,7 @@ class DialogueDocEleve(QDialog):
             elif self.cle == "visite":
                 doc = el.generer_visite_medicale(self.f.conn, self.f.dossier, ids[0])
             else:
-                doc = el.generer_convocations(self.f.conn, self.f.dossier, ids)[0]
+                doc = el.generer_convocations(self.f.conn, self.f.dossier, ids, self.zone_conv.options())[0]
         except ValueError as e:   # ErreurEleve أو تاريخ غير صحيح
             message(self.message, str(e) or "تاريخ غير صحيح.", True)
             return None
@@ -402,7 +493,7 @@ class PageEleves(QWidget):
         h.addWidget(self.b_ouvrir)
         self.b_convocations = QPushButton("استدعاء أولياء أمور المحددين")
         self.b_convocations.setToolTip("حدد عدة تلاميذ بالضغط على Ctrl، ثم ولّد استدعاءاتهم في ملف واحد")
-        self.b_convocations.clicked.connect(self.convocations)
+        self.b_convocations.clicked.connect(lambda: self.dialogue_convocation())
         h.addWidget(self.b_convocations)
         cv.addLayout(h)
         racine.addWidget(c, 1)
@@ -568,7 +659,7 @@ class PageEleves(QWidget):
         self.b_modifier = bouton_couleur("تعديل المعلومات", "#0284C7", "modifier")
         self.b_modifier.clicked.connect(lambda: self.fiche_identite.ouvrir())
         self.b_convoc = bouton_couleur("استدعاء الولي", vu.INDIGO, "envoyer")
-        self.b_convoc.clicked.connect(lambda: self.convocations([self.eleve_id]))
+        self.b_convoc.clicked.connect(lambda: self.dialogue_convocation([self.eleve_id]))
         self.b_vacances = bouton_couleur("شهادة العطلة", "#F59E0B", "calendrier")
         self.b_vacances.clicked.connect(self.dialogue_vacances)
         self.b_visite = bouton_couleur("الزيارة الطبية", "#059669", "valider")
@@ -992,10 +1083,19 @@ class PageEleves(QWidget):
         self._resultat(doc)
         return doc
 
-    def convocations(self, ids: list[int] | None = None):
+    def dialogue_convocation(self, ids: list[int] | None = None) -> "DialogueConvocation | None":
+        ids = ids if ids else self.ids_selectionnes()
+        if not ids:
+            message(self.message, "حدد تلميذاً واحداً على الأقل.", True)
+            return None
+        self.dialogue_conv = DialogueConvocation(self, ids)
+        self.dialogue_conv.ouvrir()
+        return self.dialogue_conv
+
+    def convocations(self, ids: list[int] | None = None, options: dict | None = None):
         ids = ids if ids else self.ids_selectionnes()
         try:
-            docs = el.generer_convocations(self.f.conn, self.f.dossier, ids)
+            docs = el.generer_convocations(self.f.conn, self.f.dossier, ids, options)
         except (el.ErreurEleve, dc.ErreurDocument) as e:
             message(self.message, str(e), True)
             return None

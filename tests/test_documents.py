@@ -133,17 +133,26 @@ def test_vacances_accords(pret, dossier):
 
 def test_convocation_par_pages(pret, dossier):
     v, pages = dc.exemple(pret, "convocation_parent")
-    assert len(pages) == 2 and set(pages[1]) == {"eleve_1", "tilmidh_1", "ibn_1"}
+    # نموذج المدير 2026-11-29: تلميذ واحد في كل صفحة (بنسختين)، وأسباب الاستدعاء خانات تأشير
+    assert len(pages) == 3 and {"eleve_1", "tilmidh_1", "ibn_1", "date_rdv_1", "m_absence_1"} <= set(pages[1])
+    assert all(p["m_absence_1"] == dc.CASE_VIDE for p in pages)
     data = dc.generer(pret, dossier, "convocation_parent", v, pages, essai=True).chemin.read_bytes()
     texte = _valide(data)
     for nom in ("سعيد التجريبي", "سلمى التجريبي", "يوسف التجريبي"):
-        assert nom in texte
-    assert "التلميذة سلمى" in texte and "ابنتكم" in texte
+        assert texte.count(nom) == 2, nom   # نسختان لكل تلميذ
+    assert "المملكة المغربية" in texte and "موضوع الاستدعاء" in texte and "عدد الاستدعاءات" in texte
+    v2, p2 = dc.champs_convocation(pret, [dict(nom_ar="التجريبي", prenom_ar="سلمى", sexe="F")],
+                                   {"date_rdv": "2026-12-03", "heure": "09:00", "motifs": {"retard"},
+                                    "autre": "زيارة للتعرف"})
+    assert p2[0]["m_retard_1"] == dc.CASE_COCHEE and p2[0]["m_absence_1"] == dc.CASE_VIDE
+    assert p2[0]["date_rdv_1"] == "03/12/2026" and p2[0]["autre_1"] == "زيارة للتعرف"
+    assert p2[0]["tilmidh_1"] == "التلميذة" and p2[0]["ibn_1"] == "ابنتكم"
+    assert dc.motifs_depuis("تأخر متكرر") == ({"retard"}, "")
+    assert dc.motifs_depuis("لعب في الساحة") == (set(), "لعب في الساحة")
+    assert "استدعاء ولي التلميذة" in texte and "ابنتكم" in texte
     racine = etree.fromstring(zipfile.ZipFile(io.BytesIO(data)).read("word/document.xml"))
     sauts = [b for b in racine.iter(f"{{{W}}}br") if b.get(f"{{{W}}}type") == "page"]
-    assert len(sauts) == 1
-    ids = [d.get("id") for d in racine.iter(f"{{{m.WP}}}docPr")]
-    assert len(ids) == len(set(ids)) == 3  # مربعان في الصفحة الأولى ومربع واحد في الثانية
+    assert len(sauts) == 2   # ثلاثة تلاميذ: ثلاث صفحات
 
 
 @pytest.mark.parametrize("modif, message", [

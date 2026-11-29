@@ -61,8 +61,12 @@ MODELES: dict[str, DefModele] = {d.code: d for d in [
     DefModele("attestation_vacances", "شهادة العطلة", "fr", _COMMUNS + (
         "date_redaction", "eleve_fr", "ne", "date_naissance", "lieu_naissance_fr", "inscrit",
         "code_massar", "niveau_fr", "interesse", "du", "au")),
+    # نموذج المدير 2026-11-29: نسختان من الاستدعاء في ورقة أفقية، تلميذ واحد في كل صفحة
     DefModele("convocation_parent", "استدعاء ولي الأمر", "ar",
-              _COMMUNS + ("eleve_N", "tilmidh_N", "ibn_N"), cases_par_page=2),
+              _COMMUNS + ("academie", "direction", "annee_scolaire", "date_redaction", "eleve_N", "tilmidh_N",
+                          "ibn_N", "niveau_N", "classe_N", "code_N", "wali_N", "adresse_N", "date_rdv_N", "heure_N",
+                          "nombre_N", "numero_N", "m_absence_N", "m_retard_N", "m_discipline_N", "m_resultats_N",
+                          "m_outils_N", "m_autre_N", "autre_N"), cases_par_page=1),
     DefModele("visite_medicale", "ورقة الزيارة الطبية", "ar",
               _COMMUNS + ("tilmidh", "eleve", "niveau")),
     # وثائق الرخص (المرحلة 7)
@@ -335,19 +339,56 @@ def champs_visite_medicale(conn, eleve: Mapping, niveau_code: str) -> dict[str, 
     return v
 
 
-def champs_convocation(conn, eleves: list[Mapping]) -> tuple[dict[str, str], list[dict[str, str]]]:
+MOTIFS_CONVOCATION = {"absence": "الغياب المتكرر", "retard": "التأخر المتكرر", "discipline": "عدم الانضباط",
+                      "resultats": "ضعف النتائج الدراسية", "outils": "عدم إحضار الأدوات المدرسية"}
+_MOTS_MOTIFS = (("absence", ("غياب", "تغيب", "تغيّب")), ("retard", ("تأخر", "تأخّر")),
+                ("resultats", ("نتائج", "تحصيل", "نقط")), ("outils", ("أدوات", "الأدوات", "لوازم")),
+                ("discipline", ("انضباط", "شغب", "عنف", "سلوك", "اعتداء", "سب", "مشاجرة", "تهاون")))
+CASE_COCHEE, CASE_VIDE = "☑", "☐"
+BLANC = "........................"
+
+
+def motifs_depuis(texte: str) -> tuple[set[str], str]:
+    """أسباب الاستدعاء من نص ملاحظة سلوكية: الأسباب المعروفة تُؤشَّر، وما سواها يُكتب في «أخرى»."""
+    t = " ".join((texte or "").split())
+    motifs = {k for k, mots in _MOTS_MOTIFS if any(m in t for m in mots)}
+    return motifs, ("" if motifs else t)
+
+
+def champs_convocation(conn, eleves: list[Mapping],
+                       options: Mapping | None = None) -> tuple[dict[str, str], list[dict[str, str]]]:
+    """options: date_rdv (ISO)، heure، motifs (مفاتيح MOTIFS_CONVOCATION)، autre (سبب آخر).
+    ما لم يُحدَّد يُترك سطراً يُملأ باليد في الورقة المطبوعة."""
     if not eleves:
         raise ErreurDocument("اختر تلميذاً واحداً على الأقل.")
-    n = MODELES["convocation_parent"].cases_par_page
+    from idara.services.mouvements import formule_academie, formule_direction  # تفادي الاستيراد الدائري
+    o = dict(options or {})
+    motifs = set(o.get("motifs") or ())
+    autre = " ".join((o.get("autre") or "").split())
+    rdv = tx.date_chiffres(o["date_rdv"]) if o.get("date_rdv") else "....../....../......"
+    heure = " ".join((o.get("heure") or "").split()) or "........"
+    etab = etab_srv.lire_etablissement(conn)
+    a = annee_srv.annee_courante(conn)
+    v = champs_communs(conn)
+    v.update({"academie": formule_academie(etab.academie_ar) or BLANC,
+              "direction": formule_direction(etab.direction_ar) or BLANC,
+              "annee_scolaire": a["libelle"] if a else str(date.today().year),
+              "date_redaction": tx.date_chiffres(o.get("le") or date.today())})
     pages = []
-    for i in range(0, len(eleves), n):
-        page = {}
-        for k, e in enumerate(eleves[i:i + n], start=1):
-            s = _sexe(e)
-            page.update({f"eleve_{k}": _nom_ar(e), f"tilmidh_{k}": tx.accord(s, "التلميذ", "التلميذة"),
-                         f"ibn_{k}": tx.accord(s, "ابنكم", "ابنتكم")})
+    for e in eleves:
+        s = _sexe(e)
+        page = {"eleve_1": _nom_ar(e), "tilmidh_1": tx.accord(s, "التلميذ", "التلميذة"),
+                "ibn_1": tx.accord(s, "ابنكم", "ابنتكم"),
+                "niveau_1": e.get("niveau_ar") or "غير محدد", "classe_1": e.get("classe") or "غير مسند",
+                "code_1": e.get("code_massar") or "غير مسجل",
+                "wali_1": e.get("wali") or BLANC, "adresse_1": e.get("adresse") or BLANC,
+                "date_rdv_1": rdv, "heure_1": heure, "nombre_1": str(e.get("nombre") or 1),
+                "numero_1": e.get("numero") or f"....../{date.today().year}",
+                "m_autre_1": CASE_COCHEE if autre else CASE_VIDE, "autre_1": autre or "أخرى: " + BLANC}
+        for k in MOTIFS_CONVOCATION:
+            page[f"m_{k}_1"] = CASE_COCHEE if k in motifs else CASE_VIDE
         pages.append(page)
-    return champs_communs(conn), pages
+    return v, pages
 
 
 # ---------- الهوية البصرية ----------

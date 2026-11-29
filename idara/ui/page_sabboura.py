@@ -3,9 +3,9 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QRectF, Qt
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QLinearGradient, QPainter, QPainterPath, QPolygonF
-from PySide6.QtWidgets import (QAbstractItemView, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+from PySide6.QtWidgets import (QAbstractItemView, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QPushButton, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from idara.services import bureautique
@@ -75,6 +75,78 @@ def _item(v: str) -> QTableWidgetItem:
     it = QTableWidgetItem(v)
     it.setTextAlignment(Qt.AlignCenter)
     return it
+
+
+# «معلقات المدير» (توجيه المدير 2026-11-29): اللوحات في مجموعات بعناوين، وكل لوحة بطاقة ملونة بأيقونة ووصف.
+GROUPES = (
+    ("التعريف بالمؤسسة وبنيتها", "الوثائق المرجعية والتنظيمية الخاصة بالمؤسسة", "maison", "#2563EB",
+     ("fiche", "structure_ped", "tanzim", "structure_mat")),
+    ("المجالس والجمعيات", "تركيبة المجالس وأعضاء مكاتب الجمعيات", "personnes", "#7C3AED",
+     ("conseil_ped", "conseil_gestion", "najah", "sportive")),
+    ("الحياة المدرسية", "الأندية التربوية وخلايا المؤسسة", "valider", "#059669", ("clubs", "cellules")),
+    ("البرمجة والجداول", "برنامج العمل السنوي واستعمال الزمن الجماعي", "calendrier", "#D97706",
+     ("programme", "emploi")),
+)
+TUILES = {
+    "fiche": ("المعطيات التعريفية والإدارية للمؤسسة", "#0EA5B7", "document"),
+    "structure_ped": ("عدد الأقسام في كل مستوى", "#1E88E5", "statistiques"),
+    "tanzim": ("الأساتذة والأقسام المسندة وعدد التلاميذ", "#8E2C3A", "personnes"),
+    "structure_mat": ("الحجرات والمرافق ومكوّنات المؤسسة", "#5B6B7F", "maison"),
+    "conseil_ped": ("أعضاء المجلس التربوي وصفاتهم", "#4F46E5", "personnes"),
+    "conseil_gestion": ("أعضاء مجلس التدبير وصفاتهم", "#7C3AED", "personnes"),
+    "najah": ("مكتب الجمعية ومهام أعضائه", "#22A06B", "valider"),
+    "sportive": ("مكتب الجمعية الرياضية المدرسية", "#2B7BD6", "valider"),
+    "clubs": ("الأندية ومنسقوها ومنسق التعاونية", "#F59E0B", "apercu"),
+    "cellules": ("خلية اليقظة وخلية الإنصات وأعضاؤهما", "#E5484D", "rappel"),
+    "programme": ("المحطات المؤرخة للموسم الدراسي", "#D6408B", "calendrier"),
+    "emploi": ("حصص الأساتذة صباحاً ومساءً", "#C98A12", "calendrier"),
+}
+
+
+class TuileLavha(QFrame):
+    """بطاقة لوحة: تدرج لوني، أيقونة بيضاء في مربع شفاف، العنوان والوصف. النقر يفتح اللوحة للتحرير."""
+    clique = Signal(str)
+
+    def __init__(self, cle: str, titre: str, sous: str, couleur: str, picto: str, parent=None):
+        super().__init__(parent)
+        from idara.ui import pictos
+        self.cle = cle
+        self.setObjectName("tuileLavha")
+        self.setCursor(Qt.PointingHandCursor)
+        self.setMinimumHeight(78)
+        self.setMinimumWidth(230)
+        c = QColor(couleur)
+        self.setStyleSheet(
+            f"QFrame#tuileLavha {{ background: qlineargradient(x1:1, y1:0, x2:0, y2:1, stop:0 {c.lighter(112).name()}, "
+            f"stop:1 {c.darker(118).name()}); border-radius: 12px; border: none; }}"
+            f"QFrame#tuileLavha:hover {{ background: {c.darker(125).name()}; }}"
+            "QLabel { background: transparent; color: white; }")
+        h = QHBoxLayout(self)
+        h.setContentsMargins(14, 10, 14, 10)
+        h.setSpacing(12)
+        ic = QLabel()
+        ic.setFixedSize(42, 42)
+        ic.setAlignment(Qt.AlignCenter)
+        ic.setStyleSheet("background: rgba(255,255,255,46); border-radius: 10px;")
+        ic.setPixmap(pictos.pixmap(picto, "#FFFFFF", 22, 2.1))
+        h.addWidget(ic)
+        v = QVBoxLayout()
+        v.setSpacing(2)
+        t = QLabel(titre)
+        t.setStyleSheet("font-weight: 800; font-size: 11.5pt;")
+        t.setWordWrap(True)
+        s = QLabel(sous)
+        s.setStyleSheet("font-size: 9pt; color: rgba(255,255,255,215);")
+        s.setWordWrap(True)
+        v.addWidget(t)
+        v.addWidget(s)
+        h.addLayout(v, 1)
+        self.setToolTip("انقر لفتح اللوحة وتحريرها")
+
+    def mouseReleaseEvent(self, e):   # noqa: N802
+        if e.button() == Qt.LeftButton and self.rect().contains(e.position().toPoint()):
+            self.clique.emit(self.cle)
+        super().mouseReleaseEvent(e)
 
 
 class PageSabboura(QWidget):
@@ -147,6 +219,42 @@ class PageSabboura(QWidget):
         self.b_editer.clicked.connect(lambda: self.ouvrir_lavha())
         v.addWidget(self.b_editer)
         self.liste.setCurrentRow(0)
+        # «معلقات المدير»: مجموعات بعناوين، وبطاقة ملونة لكل لوحة (القائمة القديمة تبقى للتنقل الداخلي فقط)
+        c.hide()
+        from idara.ui import vue_eleve as vu
+        zone = QWidget()
+        zone.setObjectName("vueEleve")
+        zone.setAttribute(Qt.WA_StyledBackground, True)
+        zone.setStyleSheet(vu.STYLE + "QWidget#vueEleve { background: transparent; }")
+        zv = QVBoxLayout(zone)
+        zv.setContentsMargins(0, 0, 0, 0)
+        zv.setSpacing(16)
+        info = QLabel("اختر اللوحة: تُفتح في نافذة للتحرير، ثم «توليد هذه اللوحة» أو «توليد السبورة كاملة».")
+        info.setObjectName("ligneInfo")
+        info.setWordWrap(True)
+        zv.addWidget(info)
+        self.tuiles: dict[str, TuileLavha] = {}
+        for titre_g, sous_g, picto_g, coul_g, cles in GROUPES:
+            cg = vu.CarteSection(titre_g, sous_g, picto_g, coul_g)
+            g = QGridLayout()
+            g.setSpacing(12)
+            for n, cle in enumerate(cles):
+                sous, coul, pic = TUILES[cle]
+                tu = TuileLavha(cle, sb.PAR_CLE[cle].titre, sous, coul, pic)
+                tu.clique.connect(self.ouvrir_cle)
+                self.tuiles[cle] = tu
+                g.addWidget(tu, n // 4, n % 4)
+            for j in range(4):
+                g.setColumnStretch(j, 1)
+            cg.corps.addLayout(g)
+            zv.addWidget(cg)
+        racine.insertWidget(racine.count() - 1, zone)
+
+    def ouvrir_cle(self, cle: str):
+        """النقر على بطاقة لوحة: تُختار في القائمة (فيُحفظ ما قبلها) ثم تُفتح نافذتها."""
+        n = [l.cle for l in sb.LAVHAT].index(cle)
+        self.liste.setCurrentRow(n)
+        return self.ouvrir_lavha()
 
     def ouvrir_lavha(self):
         if self.liste.currentItem() is None:

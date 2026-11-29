@@ -350,6 +350,14 @@ def test_page_eleves_recherche_et_documents(app, config_tmp, monkeypatch):
     f.aller_a("التلاميذ")
     selectionner(p.resultats, 0)
     assert p.b_ouvrir.isEnabled() and p.ouvrir_fiche() is p.fiche and p.fiche.isVisible()
+    # نموذج المدير 2026-11-29: نافذة الاستدعاء بالموعد وموضوعه
+    n_conv = p.t_conv.rowCount()
+    dcv = p.dialogue_convocation([p.eleve_id])
+    assert dcv is not None and dcv.isVisible() and len(dcv.zone.cases) == 5
+    dcv.zone.cases["retard"].setChecked(True)
+    dcv.zone.heure.setText("09:00")
+    dcv.zone.date_rdv.setText("03/12/2026")
+    assert dcv.generer() and not dcv.isVisible() and p.t_conv.rowCount() == n_conv + 1
     p.fiche.hide()
     f.close()
 
@@ -2836,6 +2844,13 @@ def test_page_sabboura(app, config_tmp, monkeypatch):
     f.aller_a("السبورة المرجعية")
     p = f.page_sabboura
     assert p.liste.count() == 12 and p.cle == "fiche" and p.editeurs["nom"].text() == "مدرسة تجريبية"
+    # «معلقات المدير» (2026-11-29): بطاقة ملونة لكل لوحة في مجموعات، والنقر يفتح اللوحة
+    assert set(p.tuiles) == {l.cle for l in sb.LAVHAT}
+    p.ouvrir_cle("programme")
+    assert p.cle == "programme" and p.fiche_lavha.isVisible()
+    p.fiche_lavha.hide()
+    p.liste.setCurrentRow(0)
+    assert p.cle == "fiche"
     p.editeurs["gipe"].setText("G-1")
     p.liste.setCurrentRow([l.cle for l in sb.LAVHAT].index("cellules"))   # الانتقال يحفظ
     assert sb.lire(f.conn, "fiche")["champs"]["gipe"] == "G-1"

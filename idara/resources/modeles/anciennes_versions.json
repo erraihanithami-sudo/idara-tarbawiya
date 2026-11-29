@@ -6,7 +6,9 @@
   "attestation_vacances": [
     "544a779e658e88059d76a000ad6c48dccea445c4fbdbb0d706c2b07fc5db627c"
   ],
-  "convocation_parent": [],
+  "convocation_parent": [
+    "e334c0a9e99154f6d0629989d34dc4bcea14696f22a016acfe3070ebdb5c0a81"
+  ],
   "visite_medicale": [
     "05b6fe975c74b466354d28083e4fca749824782bb8fa5b9a4bdc81fd08a1fad3"
   ],

@@ -222,12 +222,36 @@ def generer_visite_medicale(conn, dossier: DossierDonnees, eleve_id: int) -> dc.
     return dc.generer(conn, dossier, "visite_medicale", v, eleve_id=eleve_id, libelle=nom_complet(r))
 
 
-def generer_convocations(conn, dossier: DossierDonnees, eleve_ids: list[int]) -> list[dc.DocumentGenere]:
-    """ملف واحد لكل المختارين (تلميذان في الصفحة)، ويُسجَّل في وثائق كل تلميذ."""
+def generer_convocations(conn, dossier: DossierDonnees, eleve_ids: list[int],
+                         options: dict | None = None) -> list[dc.DocumentGenere]:
+    """ملف واحد لكل المختارين (تلميذ في كل صفحة، بنسختين: نموذج المدير 2026-11-29)، ويُسجَّل في وثائق كل تلميذ.
+    options: موعد الحضور وساعته وأسباب الاستدعاء (انظر documents.champs_convocation)."""
     if not eleve_ids:
         raise ErreurEleve("اختر تلميذاً واحداً على الأقل.")
     lignes = [fiche(conn, i) for i in eleve_ids]
-    valeurs, pages = dc.champs_convocation(conn, [donnees_document(r) for r in lignes])
+    an = date.today().year
+    deja = conn.execute(
+        "SELECT COUNT(DISTINCT d.fichier_archive) FROM document_genere d JOIN modele_document m ON m.id=d.modele_id "
+        "WHERE m.code='convocation_parent' AND substr(d.date_generation, 1, 4)=?", (str(an),)).fetchone()[0]
+    a = conn.execute("SELECT libelle FROM annee_scolaire WHERE id=?", (_annee_id(conn),)).fetchone()
+    lib_annee = a[0].replace("/", "-") if a else ""
+    eleves = []
+    for k, r in enumerate(lignes, start=1):
+        e = donnees_document(r)
+        tut = conn.execute("SELECT prenom_ar, nom_ar, adresse FROM tuteur WHERE eleve_id=? "
+                           "ORDER BY CASE role WHEN 'tuteur' THEN 0 WHEN 'pere' THEN 1 ELSE 2 END", (r["id"],)).fetchall()
+        nom_tut = next((" ".join(x for x in (t["prenom_ar"], t["nom_ar"]) if x) for t in tut
+                        if t["prenom_ar"] or t["nom_ar"]), "")
+        n = conn.execute(   # استدعاءات هذا التلميذ في السنة الدراسية (مجلد الأرشيف يحمل اسم السنة)
+            "SELECT COUNT(*) FROM document_genere d JOIN modele_document m ON m.id=d.modele_id "
+            "WHERE m.code='convocation_parent' AND d.eleve_id=? AND d.fichier_archive LIKE ?",
+            (r["id"], f"%{lib_annee}%")).fetchone()[0] if lib_annee else 0
+        e.update({"niveau_ar": tx.niveau_ar(r["niveau"]) if r["niveau"] in tx.NIVEAUX else "",
+                  "classe": r["classe"] or "", "wali": nom_tut,
+                  "adresse": next((t["adresse"] for t in tut if t["adresse"]), ""),
+                  "nombre": n + 1, "numero": f"{deja + k}/{an}"})
+        eleves.append(e)
+    valeurs, pages = dc.champs_convocation(conn, eleves, options)
     premier = dc.generer(conn, dossier, "convocation_parent", valeurs, pages, eleve_id=lignes[0]["id"],
                          libelle="، ".join(nom_complet(r) for r in lignes))
     docs = [premier]
