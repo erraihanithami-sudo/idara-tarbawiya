@@ -407,45 +407,190 @@ class PageEleves(QWidget):
         cv.addLayout(h)
         racine.addWidget(c, 1)
 
-        # البطاقة
-        self.c_fiche, fv = carte()
+        # ---- الصفحة الجامعة للتلميذ (توجيه المدير 2026-11-29: مظهر نموذج المدير، والمحتوى من البرنامج) ----
+        from PySide6.QtWidgets import QStackedWidget
+        from idara.ui import vue_eleve as vu
+        self.c_fiche = QWidget()
+        self.c_fiche.setObjectName("vueEleve")
+        self.c_fiche.setAttribute(Qt.WA_StyledBackground, True)
+        self.c_fiche.setStyleSheet(vu.STYLE)
+        fv = QVBoxLayout(self.c_fiche)
+        fv.setContentsMargins(6, 6, 6, 6)
+        fv.setSpacing(18)
+
+        # الرأس: الصورة الرمزية، الاسم، المستوى والقسم، رمز مسار، ثم التبويبات
+        tete = QFrame()
+        tete.setObjectName("carteVue")
+        tv = QVBoxLayout(tete)
+        tv.setContentsMargins(24, 20, 24, 20)
+        tv.setSpacing(16)
+        h = QHBoxLayout()
+        h.setSpacing(16)
+        self.avatar = vu.Avatar(84)
+        h.addWidget(self.avatar, 0, Qt.AlignTop)
+        iv = QVBoxLayout()
+        iv.setSpacing(4)
         self.titre = QLabel()
-        self.titre.setObjectName("titrePage")
+        self.titre.setObjectName("nomVue")
+        self.l_niveau = QLabel()
+        self.l_niveau.setObjectName("niveauVue")
         self.sous_titre = QLabel()
-        self.sous_titre.setObjectName("sousTitre")
-        self.sous_titre.setWordWrap(True)
+        self.sous_titre.setObjectName("puceVue")
         self.sous_titre.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        fv.addWidget(self.titre)
-        ligne_code = QHBoxLayout()
-        ligne_code.addWidget(self.sous_titre, 1)
-        # نسخ رمز مسار (طلب المدير 2026-11-13) للصقه في منظومة مسار أو في مراسلة
-        self.b_copier = QPushButton("نسخ رمز مسار")
-        self.b_copier.setToolTip("ينسخ رمز مسار التلميذ للصقه حيث تشاء (Ctrl+V)")
-        self.b_copier.clicked.connect(lambda: self.copier_code())
-        ligne_code.addWidget(self.b_copier, 0, Qt.AlignTop)
-        fv.addLayout(ligne_code)
+        iv.addWidget(self.titre)
+        iv.addWidget(self.l_niveau)
+        lc = QHBoxLayout()
+        lc.addWidget(self.sous_titre)
+        lc.addStretch()
+        iv.addLayout(lc)
+        h.addLayout(iv)
+        h.addStretch(1)
+        barre = QFrame()
+        barre.setObjectName("barreOnglets")
+        bo = QHBoxLayout(barre)
+        bo.setContentsMargins(6, 6, 6, 6)
+        bo.setSpacing(4)
+        self.onglets_vue: list[QPushButton] = []
+        for n, (lib, pic) in enumerate((("نظرة عامة", "rappel"), ("الهوية والمسار والوثائق", "document"),
+                                         ("أولياء الأمور", "personnes"))):
+            b = vu.onglet(lib, pic)
+            b.clicked.connect(lambda _=False, k=n: self.choisir_onglet(k))
+            self.onglets_vue.append(b)
+            bo.addWidget(b)
+        h.addWidget(barre, 0, Qt.AlignVCenter)
+        tv.addLayout(h)
+        lp = QFrame()
+        lp.setObjectName("ligneProfs")
+        hp = QHBoxLayout(lp)
+        hp.setContentsMargins(16, 10, 16, 10)
+        hp.setSpacing(12)
+        hp.addWidget(vu.pastille_carree("personnes", "#059669", 38))
+        t = QLabel("الأساتذة المسندون للقسم")
+        t.setObjectName("titreSection")
+        hp.addWidget(t)
+        self.l_profs = QLabel()
+        self.l_profs.setObjectName("ligneInfo")
+        self.l_profs.setWordWrap(True)
+        hp.addWidget(self.l_profs, 1)
+        tv.addWidget(lp)
+        fv.addWidget(tete)
 
-        actions = QGridLayout()
-        actions.setSpacing(8)
-        self.b_vacances = bouton_couleur("شهادة العطلة", "#1565C0", "calendrier")
-        self.b_vacances.clicked.connect(self.dialogue_vacances)
-        self.b_visite = bouton_couleur("ورقة الزيارة الطبية", "#00838F", "valider")
-        self.b_visite.clicked.connect(self.visite)
-        self.b_convoc = bouton_couleur("استدعاء ولي الأمر", "#6A1B9A", "rappel")
+        self.pile_vue = QStackedWidget()
+        # 1) نظرة عامة: أربع بطاقات
+        w0 = QWidget()
+        g0 = QGridLayout(w0)
+        g0.setContentsMargins(0, 0, 0, 0)
+        g0.setSpacing(18)
+        self.c_alertes = vu.CarteSection("التنبيهات", "تنبيهات آلية من معطيات التلميذ(ة) في البرنامج", "rappel",
+                                         "#D97706")
+        self.badge_alertes = vu.badge("مهم", "#D97706")
+        self.c_alertes.ajouter_droite(self.badge_alertes)
+        self.c_docs = vu.CarteSection("الوثائق المسلمة", "الشهادات والأوراق المولدة لهذا التلميذ(ة)", "document",
+                                      "#059669")
+        self.badge_docs = vu.badge("0 وثيقة", "#059669")
+        self.c_docs.ajouter_droite(self.badge_docs)
+        self.c_conv = vu.CarteSection("أرشيف استدعاءات الولي", "سجل الاستدعاءات الرسمية الموجهة لولي الأمر",
+                                      "envoyer", vu.INDIGO)
+        self.badge_conv = vu.badge("0 استدعاء", vu.INDIGO)
+        self.c_conv.ajouter_droite(self.badge_conv)
+        self.t_conv = tableau(["الرقم", "تاريخ الإصدار", "السبب", ""], etirer=2)
+        self.t_conv.setMinimumHeight(150)
+        self.t_conv.cellDoubleClicked.connect(lambda l, _c: self._ouvrir_fichier(self.t_conv.item(l, 0)))
+        self.c_conv.corps.addWidget(self.t_conv)
+        self.v_conv = vu.etat_vide("envoyer", "لا توجد استدعاءات مؤرشفة", "يُحفظ هنا كل استدعاء يُولَّد للولي")
+        self.c_conv.corps.addWidget(self.v_conv)
+        self.c_obs = vu.CarteSection("الملاحظات السلوكية", "سجل الانضباط والملاحظات السلوكية للسنة الجارية",
+                                     "interdit", "#E11D48")
+        self.badge_obs = vu.badge("0 ملاحظة", "#E11D48")
+        self.c_obs.ajouter_droite(self.badge_obs)
+        self.t_obs = tableau(["التاريخ", "نوع الملاحظة", "التفاصيل والإجراء"], etirer=2)
+        self.t_obs.setMinimumHeight(150)
+        self.c_obs.corps.addWidget(self.t_obs)
+        self.v_obs = vu.etat_vide("valider", "لا توجد ملاحظات مسجلة", "تُسجَّل الملاحظات من «تتبع السلوك»")
+        self.c_obs.corps.addWidget(self.v_obs)
+        g0.addWidget(self.c_alertes, 0, 0)
+        g0.addWidget(self.c_docs, 0, 1)
+        g0.addWidget(self.c_conv, 1, 0)
+        g0.addWidget(self.c_obs, 1, 1)
+        self.pile_vue.addWidget(w0)
+
+        # 2) الهوية والمسار والوثائق
+        w1 = QWidget()
+        v1 = QHBoxLayout(w1)
+        v1.setContentsMargins(0, 0, 0, 0)
+        v1.setSpacing(18)
+        c_id = vu.CarteSection("الهوية", "كما في منظومة مسار أو كما عُدّلت", "modifier", "#1565C0")
+        self.g_identite = QGridLayout()
+        self.g_identite.setHorizontalSpacing(10)
+        self.g_identite.setVerticalSpacing(8)
+        c_id.corps.addLayout(self.g_identite)
+        self.verrous = QLabel()
+        self.verrous.setObjectName("sousSection")
+        self.verrous.setWordWrap(True)
+        c_id.corps.addWidget(self.verrous)
+        c_id.corps.addStretch()
+        v1.addWidget(c_id, 1)
+        c_par = vu.CarteSection("المسار الدراسي والوثائق", "السنوات والأقسام، ثم كل وثيقة مولدة (نقرتان لفتحها)",
+                                "calendrier", "#7C3AED")
+        self.l_parcours = QLabel()
+        self.l_parcours.setObjectName("ligneInfo")
+        self.l_parcours.setWordWrap(True)
+        c_par.corps.addWidget(self.l_parcours)
+        self.docs = tableau(["الوثيقة", "التاريخ", ""], etirer=0)
+        self.docs.setMinimumHeight(180)
+        self.docs.cellDoubleClicked.connect(self._ouvrir_doc)
+        c_par.corps.addWidget(self.docs)
+        v1.addWidget(c_par, 1)
+        self.pile_vue.addWidget(w1)
+
+        # 3) أولياء الأمور
+        w2 = QWidget()
+        self.g_parents = QHBoxLayout(w2)
+        self.g_parents.setContentsMargins(0, 0, 0, 0)
+        self.g_parents.setSpacing(18)
+        self.pile_vue.addWidget(w2)
+        fv.addWidget(self.pile_vue)
+
+        # شريط الإجراءات السريعة
+        ba = QFrame()
+        ba.setObjectName("barreActions")
+        from idara.ui.rihab import FluxLayout
+        hb = QHBoxLayout(ba)
+        hb.setContentsMargins(20, 14, 20, 14)
+        hb.setSpacing(14)
+        t = QLabel("إجراءات سريعة")
+        t.setObjectName("titreActions")
+        hb.addWidget(t, 0, Qt.AlignVCenter)
+        zone = QWidget()
+        zone.setStyleSheet("background: transparent;")
+        ha = FluxLayout(zone, 10, 10)
+        hb.addWidget(zone, 1)
+        self.b_modifier = bouton_couleur("تعديل المعلومات", "#0284C7", "modifier")
+        self.b_modifier.clicked.connect(lambda: self.fiche_identite.ouvrir())
+        self.b_convoc = bouton_couleur("استدعاء الولي", vu.INDIGO, "envoyer")
         self.b_convoc.clicked.connect(lambda: self.convocations([self.eleve_id]))
-        self.b_statut = bouton_couleur("الوضعية (مغادرة، انقطاع...)", "#455A64", "modifier")
+        self.b_vacances = bouton_couleur("شهادة العطلة", "#F59E0B", "calendrier")
+        self.b_vacances.clicked.connect(self.dialogue_vacances)
+        self.b_visite = bouton_couleur("الزيارة الطبية", "#059669", "valider")
+        self.b_visite.clicked.connect(self.visite)
+        self.b_observation = bouton_couleur("ملاحظة سلوكية", "#E11D48", "ajouter")
+        self.b_observation.clicked.connect(self.nouvelle_observation)
+        self.b_statut = bouton_couleur("الوضعية", "#9333EA", "sortie", "مغادرة، انقطاع، فصل...")
         self.b_statut.clicked.connect(self.dialogue_statut)
-        for i, b in enumerate((self.b_vacances, self.b_visite, self.b_convoc, self.b_statut)):
-            actions.addWidget(b, i // 2, i % 2)
-        fv.addLayout(actions)
+        self.b_copier = bouton_couleur("نسخ رمز مسار", "#0891B2", "exporter",
+                                       "ينسخ رمز مسار التلميذ للصقه حيث تشاء (Ctrl+V)")
+        self.b_copier.clicked.connect(lambda: self.copier_code())
+        self.b_suivi = bouton_couleur("تتبع التعلمات", "#1E293B", "statistiques", "بطاقة التلميذ: الروائز والمراحل")
+        self.b_suivi.clicked.connect(self.ouvrir_suivi)
+        for b in (self.b_modifier, self.b_convoc, self.b_vacances, self.b_visite, self.b_observation, self.b_statut,
+                  self.b_copier, self.b_suivi):
+            ha.addWidget(b)
+        fv.addWidget(ba)
+        fv.addStretch()
 
-        sep = QFrame()
-        sep.setFrameShape(QFrame.HLine)
-        sep.setStyleSheet("color:#E4E2DD;")
-        fv.addWidget(sep)
-        t = QLabel("الهوية")
-        t.setObjectName("titreCarte")
-        fv.addWidget(t)
+        # نافذة تعديل الهوية (الإدخال عبر نافذة منبثقة)
+        w_id = QWidget()
+        iv = QVBoxLayout(w_id)
         g = QGridLayout()
         g.setHorizontalSpacing(16)
         self.c_nom_ar, self.c_prenom_ar = champ(), champ()
@@ -468,28 +613,18 @@ class PageEleves(QWidget):
             g.addWidget(w, (i // 2) * 2 + 1, i % 2)
         g.addWidget(etiquette("النوع"), 6, 1)
         g.addLayout(sexe, 7, 1)
-        fv.addLayout(g)
-        self.verrous = QLabel()
-        self.verrous.setObjectName("etiquette")
-        self.verrous.setWordWrap(True)
-        fv.addWidget(self.verrous)
+        iv.addLayout(g)
         b = QPushButton("حفظ التعديلات")
-        b.clicked.connect(self.enregistrer)
-        fv.addWidget(b, 0, Qt.AlignRight)
-
-        t2 = QLabel("المسار الدراسي والوثائق")
-        t2.setObjectName("titreCarte")
-        fv.addWidget(t2)
-        self.l_parcours = QLabel()
-        self.l_parcours.setWordWrap(True)
-        fv.addWidget(self.l_parcours)
-        self.docs = tableau(["الوثيقة", "التاريخ", ""], etirer=0)
-        self.docs.setMinimumHeight(140)
-        self.docs.cellDoubleClicked.connect(self._ouvrir_doc)
-        fv.addWidget(self.docs)
-        fv.addStretch()
-        self.fiche = FenetreFiche(self, "بطاقة التلميذ", "الهوية والمسار الدراسي والوثائق المولدة.", self.c_fiche, 820)
+        b.setObjectName("principal")
+        b.clicked.connect(lambda: self.enregistrer() is not None and self.fiche_identite.hide())
+        iv.addWidget(b, 0, Qt.AlignLeft)
+        iv.addStretch()
+        self.fiche_identite = FenetreFiche(self, "تعديل معلومات التلميذ",
+                                           "ما تعدّله هنا لا يمحوه الاستيراد اللاحق من مسار.", w_id, 760)
+        self.fiche = FenetreFiche(self, "بطاقة التلميذ", "", self.c_fiche, 1280)
+        self.fiche.entete.sous.hide()
         self.c_fiche.hide()   # بعد وضعها في النافذة: منطقة التمرير تُظهرها
+        self.choisir_onglet(0)
         self.chercher("")
         self.compter_documents()
 
@@ -586,6 +721,7 @@ class PageEleves(QWidget):
         if not self.eleve_id:
             return None
         self.fiche.definir_titre("بطاقة التلميذ: " + self.titre.text())
+        self.choisir_onglet(0)
         self.fiche.ouvrir()
         return self.fiche
 
@@ -631,15 +767,76 @@ class PageEleves(QWidget):
         return code
 
     def afficher(self, eleve_id: int) -> None:
+        from idara.services import parents as pa
+        from idara.services import vue_eleve as ve
+        from idara.ui import vue_eleve as vu
         self.eleve_id = eleve_id
         r = el.fiche(self.f.conn, eleve_id)
+        v = ve.vue_ensemble(self.f.conn, eleve_id)
         self.titre.setText(el.nom_complet(r))
-        niveau = tx.niveau_ar(r["niveau"]) if r["niveau"] in tx.NIVEAUX else "غير محدد"
+        self.avatar.definir(v["initiales"], r["sexe"])
+        niveau = tx.niveau_ar(r["niveau"]) if r["niveau"] in tx.NIVEAUX else "المستوى غير محدد"
         if r["niveau"] and not r["niveau_confirme"]:
             niveau += " (مقترح، لم يُؤكَّد)"
-        self.sous_titre.setText(
-            f"رمز مسار: \u2066{r['code_massar']}\u2069    القسم: \u2066{r['classe'] or '—'}\u2069\n"
-            f"المستوى: {niveau}    الوضعية: {el.STATUTS.get(r['statut'], 'غير مسجل في السنة الجارية')}")
+        self.l_niveau.setText(f"{niveau} — القسم \u2066{r['classe'] or 'غير مسند'}\u2069 · "
+                              f"{el.STATUTS.get(r['statut'], 'غير مسجل في السنة الجارية')}")
+        self.sous_titre.setText(f"رمز مسار: \u2066{r['code_massar']}\u2069    الوضعية: "
+                                f"{el.STATUTS.get(r['statut'], 'غير مسجل في السنة الجارية')}")
+        profs = v["enseignants"]
+        self.l_profs.setText("   ·   ".join(f"{e['nom']}" + (f" ({e['matiere']})" if e["matiere"] else "")
+                                           for e in profs) if profs
+                             else "لا يوجد أستاذ مسند لهذا القسم ضمن بطاقات الموظفين.")
+        # التنبيهات
+        vu.vider(self.c_alertes.corps)
+        al = v["alertes"]
+        self.badge_alertes.setVisible(any(n == "important" for _, n in al))
+        for texte, niveau_al in al:
+            lab = QLabel(texte)
+            lab.setObjectName("alerteImportante" if niveau_al == "important" else "alerteInfo")
+            lab.setWordWrap(True)
+            self.c_alertes.corps.addWidget(lab)
+        if not al:
+            self.c_alertes.corps.addWidget(vu.etat_vide("valider", "لا توجد تنبيهات",
+                                                        "معطيات التلميذ(ة) مكتملة في البرنامج"))
+        self.c_alertes.corps.addStretch()
+        # الوثائق المسلمة
+        vu.vider(self.c_docs.corps)
+        dl = v["documents"]
+        self.badge_docs.setText(f"{len(dl)} وثيقة")
+        for d in dl[:5]:
+            lab = QLabel(f"{d['titre']}   ·   {tx.date_chiffres(d['date_generation'][:10])}")
+            lab.setObjectName("ligneInfo")
+            self.c_docs.corps.addWidget(lab)
+        if len(dl) > 5:
+            lab = QLabel(f"و{len(dl) - 5} وثائق أخرى في تبويب «الهوية والمسار والوثائق».")
+            lab.setObjectName("sousSection")
+            self.c_docs.corps.addWidget(lab)
+        if not dl:
+            self.c_docs.corps.addWidget(vu.etat_vide("ouvrir", "لا توجد وثائق مسلمة",
+                                                     "تظهر هنا الشهادات والأوراق المولدة من الإجراءات السريعة"))
+        self.c_docs.corps.addStretch()
+        # الاستدعاءات
+        cv_ = v["convocations"]
+        self.badge_conv.setText(f"{len(cv_)} استدعاء")
+        self.t_conv.setRowCount(len(cv_))
+        for n, c in enumerate(cv_):
+            self.t_conv.setItem(n, 0, cellule(str(len(cv_) - n), c["fichier_archive"]))
+            self.t_conv.setItem(n, 1, cellule(tx.date_chiffres(c["date_generation"][:10])))
+            self.t_conv.setItem(n, 2, cellule(c["motif"] or "استدعاء مباشر"))
+            self.t_conv.setItem(n, 3, cellule("فتح ↵"))
+        self.t_conv.setVisible(bool(cv_))
+        self.v_conv.setVisible(not cv_)
+        # الملاحظات
+        ob = v["observations"]
+        self.badge_obs.setText(f"{len(ob)} ملاحظة")
+        self.t_obs.setRowCount(len(ob))
+        for n, o in enumerate(ob):
+            self.t_obs.setItem(n, 0, cellule(tx.date_chiffres(o["date_obs"])))
+            self.t_obs.setItem(n, 1, cellule(o["nature"]))
+            self.t_obs.setItem(n, 2, cellule(" · ".join(x for x in (o["description"], o["mesure"]) if x)))
+        self.t_obs.setVisible(bool(ob))
+        self.v_obs.setVisible(not ob)
+        # الهوية (للاطلاع) وحقول نافذة التعديل
         self.c_nom_ar.setText(r["nom_ar"] or "")
         self.c_prenom_ar.setText(r["prenom_ar"] or "")
         self.c_nom_fr.setText(r["nom_fr"] or "")
@@ -648,6 +845,20 @@ class PageEleves(QWidget):
         self.c_lieu_fr.setText(r["lieu_fr"] or "")
         self.c_date.definir(r["date_naissance"])
         (self.r_f if r["sexe"] == "F" else self.r_m).setChecked(True)
+        vu.vider(self.g_identite)
+        infos = [("النسب", r["nom_ar"]), ("الاسم", r["prenom_ar"]), ("Nom", r["nom_fr"]), ("Prénom", r["prenom_fr"]),
+                 ("تاريخ الازدياد", tx.date_chiffres(r["date_naissance"]) if r["date_naissance"] else ""),
+                 ("مكان الازدياد", r["lieu_ar"] or r["lieu_fr"]), ("النوع", "أنثى" if r["sexe"] == "F" else "ذكر"),
+                 ("رمز مسار", f"\u2066{r['code_massar']}\u2069"),
+                 ("رقم التسجيل", r["num_registre"] or "")]
+        for n, (lib, val) in enumerate(infos):
+            a = QLabel(lib)
+            a.setObjectName("sousSection")
+            b = QLabel(val or "غير مسجل")
+            b.setObjectName("ligneInfo")
+            b.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            self.g_identite.addWidget(a, n // 2, (n % 2) * 2)
+            self.g_identite.addWidget(b, n // 2, (n % 2) * 2 + 1)
         verrous = el.champs_verrouilles(self.f.conn, eleve_id)
         self.verrous.setText("معدّل يدوياً (لا يمحوه الاستيراد من مسار): " + "، ".join(sorted(verrous))
                              if verrous else "")
@@ -661,14 +872,73 @@ class PageEleves(QWidget):
             if p["etab_origine"]:
                 t += f" من {p['etab_origine']}"
             lignes.append("•  " + t)
-        self.l_parcours.setText("\n".join(lignes))
+        self.l_parcours.setText("\n".join(lignes) or "لا مسار مسجل بعد.")
         docs = el.documents(self.f.conn, eleve_id)
         self.docs.setRowCount(len(docs))
         for i, d in enumerate(docs):
             self.docs.setItem(i, 0, cellule(d["titre"], d["fichier_archive"]))
             self.docs.setItem(i, 1, cellule(d["date_generation"][:16]))
             self.docs.setItem(i, 2, cellule("فتح ↵"))
+        # أولياء الأمور
+        vu.vider(self.g_parents)
+        fp = pa.fiche(self.f.conn, eleve_id)
+        for role, lib in pa.ROLES.items():
+            c = vu.CarteSection(lib, "من «أولياء الأمور» أو من ملف مسار", "personnes",
+                                {"tuteur": vu.INDIGO, "pere": "#0284C7", "mere": "#DB2777"}[role])
+            d = fp.get(role)
+            if d and any(d.get(k) for k in pa.CHAMPS):
+                for k in ("prenom_ar", "nom_ar", "telephone", "cin", "profession", "adresse"):
+                    if d.get(k):
+                        lab = QLabel(f"{pa.LIBELLES[k]}: {d[k]}")
+                        lab.setObjectName("ligneInfo")
+                        lab.setWordWrap(True)
+                        lab.setTextInteractionFlags(Qt.TextSelectableByMouse)
+                        c.corps.addWidget(lab)
+            else:
+                c.corps.addWidget(vu.etat_vide("personnes", "لا معطيات مسجلة", "تُضاف من صفحة «أولياء الأمور»"))
+            b = QPushButton("تعديل في صفحة أولياء الأمور")
+            b.clicked.connect(self.ouvrir_parents)
+            c.corps.addWidget(b, 0, Qt.AlignLeft)
+            c.corps.addStretch()
+            self.g_parents.addWidget(c, 1)
         self.c_fiche.show()
+
+    def choisir_onglet(self, k: int) -> None:
+        self.pile_vue.setCurrentIndex(k)
+        for n, b in enumerate(self.onglets_vue):
+            b.setChecked(n == k)
+
+    def _ouvrir_fichier(self, item) -> None:
+        if item is None:
+            return
+        try:
+            bureautique.ouvrir(self.f.dossier.racine / item.data(Qt.UserRole))
+        except OSError as e:
+            message(self.message, f"تعذر فتح الملف: {e}", True)
+
+    def nouvelle_observation(self):
+        """ملاحظة سلوكية جديدة لهذا التلميذ: نافذة «تتبع السلوك» مباشرة."""
+        if not self.eleve_id:
+            return None
+        self.fiche.hide()
+        self.f.aller_a("تتبع السلوك")
+        pc = self.f.page_comportement
+        pc.afficher(self.eleve_id)
+        return pc.ouvrir_nouvelle()
+
+    def ouvrir_suivi(self) -> None:
+        if not self.eleve_id:
+            return
+        self.fiche.hide()
+        self.f.aller_a("بطاقة التلميذ")
+        self.f.page_fiche_eleve.charger(self.eleve_id)
+
+    def ouvrir_parents(self) -> None:
+        if not self.eleve_id:
+            return
+        self.fiche.hide()
+        self.f.aller_a("أولياء الأمور")
+        self.f.page_parents.charger(self.eleve_id)
 
     def enregistrer(self) -> list[str] | None:
         try:

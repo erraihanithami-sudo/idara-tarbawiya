@@ -287,6 +287,19 @@ def test_page_eleves_recherche_et_documents(app, config_tmp, monkeypatch):
     doc = p.vacances(date(2026, 12, 20), date(2027, 1, 4))
     assert doc is not None and ouverts == [doc.chemin], p.message.text()
     assert p.docs.rowCount() == 1
+    # الصفحة الجامعة (توجيه المدير 2026-11-29): بطاقات، وتبويبات، وإجراءات سريعة
+    assert p.badge_docs.text() == "1 وثيقة" and not p.v_conv.isHidden() and p.t_conv.isHidden()
+    assert p.l_profs.text() and p.avatar.texte and p.l_niveau.text()
+    p.choisir_onglet(2)
+    assert p.pile_vue.currentIndex() == 2 and p.onglets_vue[2].isChecked() and not p.onglets_vue[0].isChecked()
+    assert p.g_parents.count() == 3
+    p.choisir_onglet(1)
+    assert p.g_identite.count() == 18
+    assert p.ouvrir_fiche() is p.fiche and p.pile_vue.currentIndex() == 0
+    p.b_modifier.click()
+    assert p.fiche_identite.isVisible()
+    p.fiche_identite.hide()
+    p.fiche.hide()
     # تعديل الهوية
     p.c_prenom_fr.setText("Youssef-Amine")
     assert p.enregistrer() == ["prenom_fr"]
@@ -297,6 +310,12 @@ def test_page_eleves_recherche_et_documents(app, config_tmp, monkeypatch):
     assert not p.statut("parti", "2026-12-01")
     assert p.statut("parti", "2026-12-01", "مدرسة أخرى")
     assert "مغادر" in p.sous_titre.text()
+    assert any("مغادر" in p.c_alertes.corps.itemAt(i).widget().text() for i in range(p.c_alertes.corps.count())
+               if p.c_alertes.corps.itemAt(i).widget() and hasattr(p.c_alertes.corps.itemAt(i).widget(), "text"))
+    fo = p.nouvelle_observation()
+    assert fo is not None and fo.isVisible() and f.page_courante() == "تتبع السلوك"
+    fo.hide()
+    f.aller_a("التلاميذ")
     # استدعاءات متعددة
     p.recherche.clear()
     p.resultats.selectAll()

@@ -90,7 +90,13 @@ def main(sortie: Path) -> None:
     e = f.page_eleves
     e.recherche.setText("يوسف")
     __import__("idara.ui.saisie", fromlist=["x"]).selectionner(e.resultats, 0)
-    photo(f, "15_eleve_fiche")
+    e.ouvrir_fiche().resize(1300, 960)
+    photo(e.fiche, "15_eleve_fiche")
+    e.choisir_onglet(1)
+    photo(e.fiche, "15b_eleve_identite")
+    e.choisir_onglet(2)
+    photo(e.fiche, "15c_eleve_parents")
+    e.fiche.hide()
     from idara.ui.page_eleves import DialogueVacances
     d = DialogueVacances(e.titre.text(), f)
     d.show()
