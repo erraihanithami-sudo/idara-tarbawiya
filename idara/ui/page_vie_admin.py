@@ -943,6 +943,7 @@ class PageEmplois(QWidget):
         self.t_resume = QTableWidget(2, 1)
         self.t_resume.setVerticalHeaderLabels(["ع. الحصص", "الزمن"])
         self.t_resume.setMaximumHeight(110)
+        self.t_resume.verticalHeader().setMinimumWidth(96)
         self.t_resume.setEditTriggers(QTableWidget.NoEditTriggers)
         c_res.corps.addWidget(self.t_resume)
         self.zone_puces = QWidget()
