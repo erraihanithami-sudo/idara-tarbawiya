@@ -270,6 +270,45 @@ def _hhmm(m: int) -> str:
     return f"{m // 60:02d}:{m % 60:02d}"
 
 
+def resume_emploi(seances: list[list[str]]) -> dict:
+    """ملخص استعمال الزمن (مظهر نموذج المدير 2026-11-29): لكل مادة عدد حصصها ودقائقها، والمجموع."""
+    matieres: dict[str, dict] = {}
+    total = 0
+    for s in seances:
+        try:
+            d = _minutes(s[2]) - _minutes(s[1])
+        except ErreurVieAdmin:
+            continue
+        if d <= 0:
+            continue
+        m = matieres.setdefault(s[3] or "مادة غير محددة", {"n": 0, "minutes": 0})
+        m["n"] += 1
+        m["minutes"] += d
+        total += d
+    return {"matieres": matieres, "minutes": total, "seances": sum(m["n"] for m in matieres.values())}
+
+
+def duree_texte(minutes: int) -> str:
+    """135 ← «2:15»؛ 45 ← «45 د»."""
+    return f"{minutes // 60}:{minutes % 60:02d}" if minutes >= 60 else f"{minutes} د"
+
+
+def seance_actuelle(seances: list[list[str]], maintenant=None) -> list[str] | None:
+    """الحصة الجارية الآن (اليوم والساعة)، أو None."""
+    from datetime import datetime
+    t = maintenant or datetime.now()
+    jours_py = {0: "الاثنين", 1: "الثلاثاء", 2: "الأربعاء", 3: "الخميس", 4: "الجمعة", 5: "السبت"}
+    jour = jours_py.get(t.weekday())
+    m = t.hour * 60 + t.minute
+    for s in seances:
+        try:
+            if s[0] == jour and _minutes(s[1]) <= m < _minutes(s[2]):
+                return s
+        except ErreurVieAdmin:
+            continue
+    return None
+
+
 def lire_emploi(conn: sqlite3.Connection, pid: int) -> list[list[str]]:
     return _propre((fiches.lire(conn, f"emploi:{int(pid)}") or {}).get("seances"), len(COLS_SEANCE))
 

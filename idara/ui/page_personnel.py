@@ -101,7 +101,7 @@ class PagePersonnel(QWidget):
         h_ajout.addWidget(b_xml)
         self.b_ouvrir = QPushButton("فتح ملف الموظف المحدد")
         self.b_ouvrir.setEnabled(False)
-        self.b_ouvrir.clicked.connect(lambda: self.ouvrir_fiche())
+        self.b_ouvrir.clicked.connect(lambda: self.ouvrir_vue())
         h_ajout.addWidget(self.b_ouvrir)
         h_ajout.addStretch()
         racine.addLayout(h_ajout)
@@ -145,7 +145,7 @@ class PagePersonnel(QWidget):
         self.liste.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.liste.setMinimumHeight(360)
         self.liste.itemSelectionChanged.connect(self._selection)
-        self.liste.itemDoubleClicked.connect(lambda _: self.ouvrir_fiche())
+        self.liste.itemDoubleClicked.connect(lambda _: self.ouvrir_vue())
         cv.addWidget(self.liste, 1)
         racine.addWidget(c)
         self.c_graph, self.v_graph = carte("المبيانات")
@@ -366,6 +366,7 @@ class PagePersonnel(QWidget):
         fv.addStretch()
         self.fiche = FenetreFiche(self, "ملف الموظف", "الحقول المعلَّمة بـ * إجبارية. الباقي يُطلب عند توليد وثيقة "
                                                      "تحتاجه.", c2)
+        self._construire_vue()
         self.rafraichir()
         self.nouveau()
 
@@ -520,6 +521,319 @@ class PagePersonnel(QWidget):
         self.fiche.definir_titre("ملف الموظف: " + self.titre.text().split(" · ")[0])
         self.fiche.ouvrir()
         return self.fiche
+
+    # ---------- الصفحة الجامعة للموظف (توجيه المدير 2026-11-29: مظهر بطاقة التلميذ) ----------
+
+    def _construire_vue(self) -> None:
+        from PySide6.QtWidgets import QFrame, QStackedWidget
+        from idara.ui import vue_eleve as vu
+        from idara.ui.rihab import FluxLayout
+        from idara.ui.vitrine import bouton_couleur
+        self.c_vue = QWidget()
+        self.c_vue.setObjectName("vueEleve")
+        self.c_vue.setAttribute(Qt.WA_StyledBackground, True)
+        self.c_vue.setStyleSheet(vu.STYLE)
+        fv = QVBoxLayout(self.c_vue)
+        fv.setContentsMargins(6, 6, 6, 6)
+        fv.setSpacing(18)
+        tete = QFrame()
+        tete.setObjectName("carteVue")
+        tv = QVBoxLayout(tete)
+        tv.setContentsMargins(24, 20, 24, 20)
+        tv.setSpacing(16)
+        h = QHBoxLayout()
+        h.setSpacing(16)
+        self.v_avatar = vu.Avatar(84)
+        h.addWidget(self.v_avatar, 0, Qt.AlignTop)
+        iv = QVBoxLayout()
+        iv.setSpacing(4)
+        self.v_nom = QLabel()
+        self.v_nom.setObjectName("nomVue")
+        self.v_sous = QLabel()
+        self.v_sous.setObjectName("niveauVue")
+        self.v_sous.setWordWrap(True)
+        self.v_puce = QLabel()
+        self.v_puce.setObjectName("puceVue")
+        self.v_puce.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        iv.addWidget(self.v_nom)
+        iv.addWidget(self.v_sous)
+        lc = QHBoxLayout()
+        lc.addWidget(self.v_puce)
+        lc.addStretch()
+        iv.addLayout(lc)
+        h.addLayout(iv)
+        h.addStretch(1)
+        barre = QFrame()
+        barre.setObjectName("barreOnglets")
+        bo = QHBoxLayout(barre)
+        bo.setContentsMargins(6, 6, 6, 6)
+        bo.setSpacing(4)
+        self.onglets_vue: list[QPushButton] = []
+        for n, (lib, pic) in enumerate((("نظرة عامة", "rappel"), ("الوضعية الإدارية والمسار", "document"),
+                                         ("التواصل والملاحظات", "personnes"))):
+            b = vu.onglet(lib, pic)
+            b.clicked.connect(lambda _=False, k=n: self.choisir_onglet_vue(k))
+            self.onglets_vue.append(b)
+            bo.addWidget(b)
+        h.addWidget(barre, 0, Qt.AlignVCenter)
+        tv.addLayout(h)
+        lp = QFrame()
+        lp.setObjectName("ligneProfs")
+        hp = QHBoxLayout(lp)
+        hp.setContentsMargins(16, 10, 16, 10)
+        hp.setSpacing(12)
+        hp.addWidget(vu.pastille_carree("calendrier", "#059669", 38))
+        t = QLabel("الأقسام المسندة")
+        t.setObjectName("titreSection")
+        hp.addWidget(t)
+        self.v_classes = QLabel()
+        self.v_classes.setObjectName("ligneInfo")
+        self.v_classes.setWordWrap(True)
+        hp.addWidget(self.v_classes, 1)
+        tv.addWidget(lp)
+        fv.addWidget(tete)
+
+        self.pile_vue = QStackedWidget()
+        w0 = QWidget()
+        g0 = QGridLayout(w0)
+        g0.setContentsMargins(0, 0, 0, 0)
+        g0.setSpacing(18)
+        self.v_alertes = vu.CarteSection("التنبيهات", "ما ينقص الملف لتوليد الوثائق وتدبير الوضعية", "rappel",
+                                         "#D97706")
+        self.v_badge_alertes = vu.badge("مهم", "#D97706")
+        self.v_alertes.ajouter_droite(self.v_badge_alertes)
+        self.v_ens = vu.CarteSection("التدريس", "المستوى وعدد التلاميذ والمادة والساعات", "statistiques", "#1565C0")
+        self.v_conges = vu.CarteSection("الرخص", "الرخص المسجلة في البرنامج لهذا الموظف", "calendrier", "#059669")
+        self.v_badge_conges = vu.badge("0 رخصة", "#059669")
+        self.v_conges.ajouter_droite(self.v_badge_conges)
+        self.v_t_conges = tableau(["نوع الرخصة", "من", "إلى", "المدة"], etirer=0)
+        self.v_t_conges.setMinimumHeight(150)
+        self.v_conges.corps.addWidget(self.v_t_conges)
+        self.v_vide_conges = vu.etat_vide("calendrier", "لا توجد رخص مسجلة", "تُسجَّل الرخص من صفحة «الرخص»")
+        self.v_conges.corps.addWidget(self.v_vide_conges)
+        self.v_docs = vu.CarteSection("الوثائق المولدة", "طلبات الرخص والمحاضر والشهادات الخاصة بالموظف", "document",
+                                      vu.INDIGO)
+        self.v_badge_docs = vu.badge("0 وثيقة", vu.INDIGO)
+        self.v_docs.ajouter_droite(self.v_badge_docs)
+        g0.addWidget(self.v_alertes, 0, 0)
+        g0.addWidget(self.v_ens, 0, 1)
+        g0.addWidget(self.v_conges, 1, 0)
+        g0.addWidget(self.v_docs, 1, 1)
+        self.pile_vue.addWidget(w0)
+        w1 = QWidget()
+        h1 = QHBoxLayout(w1)
+        h1.setContentsMargins(0, 0, 0, 0)
+        h1.setSpacing(18)
+        c_adm = vu.CarteSection("الوضعية الإدارية", "الإطار والدرجة والرتبة وآخر تفتيش", "modifier", "#1565C0")
+        self.v_g_adm = QGridLayout()
+        self.v_g_adm.setHorizontalSpacing(10)
+        self.v_g_adm.setVerticalSpacing(8)
+        c_adm.corps.addLayout(self.v_g_adm)
+        c_adm.corps.addStretch()
+        c_car = vu.CarteSection("المسار المهني والأقدمية", "تواريخ التوظيف والتعيين والأقدمية بالسنوات", "calendrier",
+                                "#7C3AED")
+        self.v_g_car = QGridLayout()
+        self.v_g_car.setHorizontalSpacing(10)
+        self.v_g_car.setVerticalSpacing(8)
+        c_car.corps.addLayout(self.v_g_car)
+        c_car.corps.addStretch()
+        h1.addWidget(c_adm, 1)
+        h1.addWidget(c_car, 1)
+        self.pile_vue.addWidget(w1)
+        w2 = QWidget()
+        h2 = QHBoxLayout(w2)
+        h2.setContentsMargins(0, 0, 0, 0)
+        h2.setSpacing(18)
+        self.v_contact = vu.CarteSection("التواصل", "العنوان الشخصي والهاتف", "personnes", "#0284C7")
+        self.v_notes = vu.CarteSection("الملاحظات والملف الإداري", "تظهر الملاحظات في محضر التسليم", "ouvrir",
+                                       "#DB2777")
+        h2.addWidget(self.v_contact, 1)
+        h2.addWidget(self.v_notes, 1)
+        self.pile_vue.addWidget(w2)
+        fv.addWidget(self.pile_vue)
+
+        ba = QFrame()
+        ba.setObjectName("barreActions")
+        hb = QHBoxLayout(ba)
+        hb.setContentsMargins(20, 14, 20, 14)
+        hb.setSpacing(14)
+        t = QLabel("إجراءات سريعة")
+        t.setObjectName("titreActions")
+        hb.addWidget(t, 0, Qt.AlignVCenter)
+        zone = QWidget()
+        zone.setStyleSheet("background: transparent;")
+        ha = FluxLayout(zone, 10, 10)
+        hb.addWidget(zone, 1)
+        self.v_b_modifier = bouton_couleur("تعديل المعلومات", "#0284C7", "modifier")
+        self.v_b_modifier.clicked.connect(self.modifier_depuis_vue)
+        self.v_b_conge = bouton_couleur("الرخص", "#059669", "calendrier", "صفحة الرخص: طلب رخصة وتتبعها")
+        self.v_b_conge.clicked.connect(lambda: self._aller_depuis_vue("الرخص"))
+        self.v_b_dossier = bouton_couleur("ملفات الأساتذة", vu.INDIGO, "envoyer", "طلب ملف أستاذ وإرساله")
+        self.v_b_dossier.clicked.connect(lambda: self._aller_depuis_vue("ملفات الأساتذة"))
+        self.v_b_tarqiya = bouton_couleur("الترقية", "#F59E0B", "statistiques", "الترقية في الرتبة")
+        self.v_b_tarqiya.clicked.connect(lambda: self._aller_depuis_vue("الترقية في الرتبة"))
+        self.v_b_depart = bouton_couleur("المغادرة", "#E11D48", "sortie", "انتقال، تقاعد...")
+        self.v_b_depart.clicked.connect(self.dialogue_depart)
+        self.v_b_copier = bouton_couleur("نسخ رقم التأجير", "#0891B2", "exporter")
+        self.v_b_copier.clicked.connect(self.copier_ppr)
+        for b in (self.v_b_modifier, self.v_b_conge, self.v_b_dossier, self.v_b_tarqiya, self.v_b_depart,
+                  self.v_b_copier):
+            ha.addWidget(b)
+        fv.addWidget(ba)
+        fv.addStretch()
+        self.vue = FenetreFiche(self, "بطاقة الموظف", "", self.c_vue, 1280)
+        self.vue.entete.sous.hide()
+        self.choisir_onglet_vue(0)
+
+    def choisir_onglet_vue(self, k: int) -> None:
+        self.pile_vue.setCurrentIndex(k)
+        for n, b in enumerate(self.onglets_vue):
+            b.setChecked(n == k)
+
+    def ouvrir_vue(self, pid: int | None = None) -> FenetreFiche | None:
+        if pid is not None:
+            self.afficher(pid)
+        if self.pid is None:
+            return None
+        self.afficher_vue()
+        self.choisir_onglet_vue(0)
+        self.vue.definir_titre("بطاقة الموظف: " + self.v_nom.text())
+        self.vue.ouvrir()
+        return self.vue
+
+    def afficher_vue(self) -> None:
+        from idara.services import textes as tx
+        from idara.services import vue_personnel as vp
+        from idara.ui import vue_eleve as vu
+        v = vp.vue_ensemble(self.f.conn, self.pid)
+        p = v["personnel"]
+        self.v_nom.setText(v["nom"])
+        self.v_avatar.definir(v["initiales"], p.sexe)
+        morceaux = [x for x in (rh.cadre_accorde(p.cadre, p.sexe) if p.cadre else v["categorie"], p.grade,
+                                p.fonction, p.unite) if x]
+        self.v_sous.setText(" — ".join(morceaux) + f" · {v['statut']}")
+        self.v_puce.setText(f"رقم التأجير: \u2066{p.ppr or 'غير مسجل'}\u2069    البطاقة الوطنية: "
+                            f"\u2066{p.cin or 'غير مسجلة'}\u2069")
+        e = v["enseignement"]
+        self.v_classes.setText("   ·   ".join(e["classes"]) if e and e["classes"]
+                               else ("لا قسم مسند في السنة الجارية." if e is not None
+                                     else "لا تدريس: " + v["categorie"] + "."))
+        # التنبيهات
+        vu.vider(self.v_alertes.corps)
+        al = v["alertes"]
+        self.v_badge_alertes.setVisible(any(n == "important" for _, n in al))
+        for texte, niv in al:
+            lab = QLabel(texte)
+            lab.setObjectName("alerteImportante" if niv == "important" else "alerteInfo")
+            lab.setWordWrap(True)
+            self.v_alertes.corps.addWidget(lab)
+        if not al:
+            self.v_alertes.corps.addWidget(vu.etat_vide("valider", "لا توجد تنبيهات", "الملف مكتمل في البرنامج"))
+        self.v_alertes.corps.addStretch()
+        # التدريس
+        vu.vider(self.v_ens.corps)
+        if e is None:
+            self.v_ens.corps.addWidget(vu.etat_vide("personnes", "لا تدريس", "هذه الفئة لا تُسند إليها أقسام"))
+        else:
+            for lib, val in (("مستوى التدريس", e["niveau"]), ("عدد التلاميذ", e["nb_eleves"]),
+                             ("مادة التدريس", p.matiere), ("ساعات العمل الأسبوعية", p.heures_hebdo),
+                             ("السلك", p.cycle)):
+                lab = QLabel(f"{lib}: {val if val not in (None, '') else 'غير مسجل'}")
+                lab.setObjectName("ligneInfo")
+                lab.setWordWrap(True)
+                self.v_ens.corps.addWidget(lab)
+        self.v_ens.corps.addStretch()
+        # الرخص
+        cg_ = v["conges"]
+        self.v_badge_conges.setText(f"{len(cg_)} رخصة")
+        self.v_t_conges.setRowCount(len(cg_))
+        for n, c in enumerate(cg_):
+            for j, x in enumerate((c["type"], tx.date_chiffres(c["date_debut"]), tx.date_chiffres(c["date_fin"]),
+                                   f"{c['duree_jours']} يوماً")):
+                self.v_t_conges.setItem(n, j, cellule(x))
+        self.v_t_conges.setVisible(bool(cg_))
+        self.v_vide_conges.setVisible(not cg_)
+        # الوثائق
+        vu.vider(self.v_docs.corps)
+        dl = v["documents"]
+        self.v_badge_docs.setText(f"{len(dl)} وثيقة")
+        for d in dl[:6]:
+            lab = QLabel(f"{d['titre']}   ·   {tx.date_chiffres(d['date_generation'][:10])}")
+            lab.setObjectName("ligneInfo")
+            self.v_docs.corps.addWidget(lab)
+        if len(dl) > 6:
+            lab = QLabel(f"و{len(dl) - 6} وثائق أخرى في الأرشيف.")
+            lab.setObjectName("sousSection")
+            self.v_docs.corps.addWidget(lab)
+        if not dl:
+            self.v_docs.corps.addWidget(vu.etat_vide("ouvrir", "لا توجد وثائق مولدة",
+                                                     "تظهر هنا طلبات الرخص والمحاضر الخاصة بالموظف"))
+        self.v_docs.corps.addStretch()
+
+        def grille(g, infos):
+            vu.vider(g)
+            for n, (lib, val) in enumerate(infos):
+                a = QLabel(lib)
+                a.setObjectName("sousSection")
+                b = QLabel(str(val) if val not in (None, "") else "غير مسجل")
+                b.setObjectName("ligneInfo")
+                b.setWordWrap(True)
+                b.setTextInteractionFlags(Qt.TextSelectableByMouse)
+                g.addWidget(a, n, 0)
+                g.addWidget(b, n, 1)
+            g.setColumnStretch(1, 1)
+
+        def d_(x):
+            return tx.date_chiffres(x) if x else ""
+        note = "لم يخضع للتفتيش بعد" if p.sans_inspection else p.note_inspection
+        grille(self.v_g_adm, [("الفئة", v["categorie"]), ("الإطار", p.cadre), ("الدرجة", p.grade),
+                              ("تاريخ الدرجة", d_(p.date_grade)), ("الرتبة", p.echelon),
+                              ("تاريخ الرتبة", d_(p.date_echelon)), ("المهمة", p.fonction),
+                              ("آخر نقطة تفتيش", note), ("تاريخ آخر تفتيش", d_(p.date_inspection)),
+                              ("المفتش(ة)", p.inspecteur)])
+        an = v["anciennetes"]
+
+        def ans(k):
+            return f"{an[k]} سنة" if an.get(k) is not None else ""
+        grille(self.v_g_car, [("تاريخ الازدياد", d_(p.date_naissance)), ("السن", ans("age")),
+                              ("تاريخ التوظيف", d_(p.date_recrutement)), ("الأقدمية في الوظيفة", ans("fonction")),
+                              ("التعيين بالأكاديمية", d_(p.date_affectation_academie)),
+                              ("التعيين بالمديرية", d_(p.date_affectation_direction)),
+                              ("الالتحاق بالمؤسسة", d_(p.date_affectation)),
+                              ("الأقدمية بالمؤسسة", ans("etablissement"))])
+        for carte_, lignes in ((self.v_contact, [("العنوان الشخصي", p.adresse), ("الهاتف", p.telephone)]),
+                               (self.v_notes, [("الملف الإداري", "متوفر بالمؤسسة" if p.dossier_disponible
+                                                else "غير مؤشَّر عليه كمتوفر"),
+                                               ("الملاحظات", p.remarques)])):
+            vu.vider(carte_.corps)
+            for lib, val in lignes:
+                lab = QLabel(f"{lib}: {val or 'غير مسجل'}")
+                lab.setObjectName("ligneInfo")
+                lab.setWordWrap(True)
+                lab.setTextInteractionFlags(Qt.TextSelectableByMouse)
+                carte_.corps.addWidget(lab)
+            carte_.corps.addStretch()
+        self.v_b_depart.setVisible(p.statut == "actif")
+
+    def modifier_depuis_vue(self):
+        self.vue.hide()
+        return self.ouvrir_fiche()
+
+    def _aller_depuis_vue(self, page: str) -> None:
+        self.vue.hide()
+        self.f.aller_a(page)
+
+    def copier_ppr(self) -> str | None:
+        from PySide6.QtWidgets import QApplication
+        if self.pid is None:
+            return None
+        ppr = rh.lire(self.f.conn, self.pid).ppr
+        if not ppr:
+            message(self.message, "رقم التأجير غير مسجل في ملف الموظف.", True)
+            return None
+        QApplication.clipboard().setText(ppr)
+        message(self.message, f"نُسخ رقم التأجير \u2066{ppr}\u2069.")
+        return ppr
 
     # ---------- الملف ----------
 
@@ -795,6 +1109,8 @@ class PagePersonnel(QWidget):
         pid = self.pid
         self.rafraichir()
         self.afficher(pid)
+        if self.vue.isVisible():
+            self.afficher_vue()
         message(self.message, f"سُجّلت المغادرة ({rh.STATUTS[statut]}). الملف يبقى محفوظاً في البرنامج.")
         return True
 

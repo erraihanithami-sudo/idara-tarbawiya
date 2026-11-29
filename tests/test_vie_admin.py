@@ -93,3 +93,15 @@ def test_emploi_du_temps(base, dossier):  # noqa: F811
     assert "08:30 – 09:30" in cel and "الحصيص مكتمل" in cel and "المجموع الأسبوعي: 3 س 15 د" in t
     ligne = next(l for l in sb.lire(base, "emploi")["lignes"] if l[1] == "900002")
     assert ligne[2:6] == ["08:30–10:15", "", "", "14:00–15:30"]
+
+
+def test_resume_emploi():
+    """ملخص استعمال الزمن والحصة الجارية (مظهر نموذج المدير 2026-11-29)."""
+    from datetime import datetime
+    ss = [["الاثنين", "08:00", "08:45", "رياضيات", "", ""], ["الاثنين", "08:45", "09:30", "رياضيات", "", ""],
+          ["الثلاثاء", "10:00", "11:00", "فرنسية", "", ""]]
+    r = va.resume_emploi(ss)
+    assert r["minutes"] == 150 and r["seances"] == 3 and r["matieres"]["رياضيات"] == {"n": 2, "minutes": 90}
+    assert va.duree_texte(150) == "2:30" and va.duree_texte(45) == "45 د"
+    assert va.seance_actuelle(ss, datetime(2026, 11, 30, 8, 50))[3] == "رياضيات"   # الاثنين
+    assert va.seance_actuelle(ss, datetime(2026, 11, 30, 12, 0)) is None

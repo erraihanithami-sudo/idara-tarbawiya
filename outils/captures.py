@@ -770,6 +770,24 @@ def main(sortie: Path) -> None:
         photo(f, "85_emplois")
         f.page_emplois.mode.setCurrentIndex(1)
         photo(f, "85b_emplois_collectif")
+        f.page_emplois.mode.setCurrentIndex(0)
+        try:
+            from idara.services import personnel as _rh
+            from idara.services import vie_admin as _va
+            _pp = next(x for x in _rh.lister(f.conn) if x.categorie == "enseignant")
+            if not _va.lire_emploi(f.conn, _pp.id):
+                _va.enregistrer_emploi(f.conn, _pp.id, [
+                    ["الاثنين", "08:00", "08:45", "قراءة", "", ""], ["الاثنين", "08:45", "09:30", "رياضيات", "", ""],
+                    ["الاثنين", "09:30", "10:15", "تربية إسلامية", "", ""], ["الثلاثاء", "08:00", "09:00", "فرنسية", "", ""],
+                    ["الأربعاء", "13:00", "13:45", "جغرافيا", "", ""]])
+            _vv = f.page_emplois.voir(_pp.id)
+            _vv.resize(1200, 1000)
+            photo(_vv, "85c_emploi_vue")
+            _vv.hide()
+        except (StopIteration, Exception) as e:  # noqa: BLE001
+            print("capture emploi:", e)
+        f.aller_a("التنظيم التربوي")
+        photo(f, "85d_tanzim_isnad")
         f.aller_a("ملفات الأساتذة")
         photo(f, "86_dossiers_profs_suivi")
         f.aller_a("سجل الصادر")
@@ -788,6 +806,12 @@ def main(sortie: Path) -> None:
         photo(f.page_conseils_etab, "89_conseils_liste")
         f.aller_a("الموارد البشرية")
         photo(f, "90_personnel_triangles")
+        _pid = f.conn.execute("SELECT id FROM personnel ORDER BY categorie='enseignant' DESC, id LIMIT 1").fetchone()
+        if _pid:
+            _v = f.page_rh.ouvrir_vue(_pid[0])
+            _v.resize(1300, 960)
+            photo(_v, "90b_fiche_personnel")
+            _v.hide()
         from idara.services import logements as _lg
         _l = _lg.enregistrer_logement(f.conn, _lg.Logement("سكن الوحدة المركزية", "77/1", nature="صلب"))
         _c = _lg.enregistrer_concours(f.conn, _lg.Concours(_l, _d.today().isoformat(), "", "", rural=True))

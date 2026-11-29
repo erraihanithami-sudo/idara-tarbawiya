@@ -15,7 +15,12 @@ CODE_CONVOCATION = "convocation_parent"
 
 def initiales(nom: str, prenom: str) -> str:
     """حرفان للصورة الرمزية: أول حرف من الاسم ثم من النسب."""
-    return "".join(x.strip()[:1] for x in (prenom or "", nom or "") if x and x.strip()) or "؟"
+    def premiere(x: str) -> str:
+        x = x.strip()
+        if x.startswith("ال") and len(x) > 3:   # «المثال» ← م لا ا
+            x = x[2:]
+        return x[:1]
+    return "".join(premiere(x) for x in (prenom or "", nom or "") if x and x.strip()) or "؟"
 
 
 def enseignants(conn: sqlite3.Connection, eleve_id: int) -> list[dict]:

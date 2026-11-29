@@ -27,38 +27,82 @@ class PageFicheEleve(QWidget):
                             "مستوى التحكم في كل مرحلة، مع مبيانين وملاحظات آلية.")
         self.setLayout(racine)
 
-        c, v = carte("اختيار التلميذ")
-        h = QHBoxLayout()
+        # مظهر نموذج المدير 2026-11-29 («بطاقات التلميذ»): لوحة التلاميذ على جانب، ومساحة المعاينة على الجانب الآخر
+        from PySide6.QtWidgets import QFrame
+        from idara.ui import vue_eleve as vu
+        from idara.ui.vitrine import bouton_couleur
+        corps = QWidget()
+        corps.setObjectName("vueEleve")
+        corps.setAttribute(Qt.WA_StyledBackground, True)
+        corps.setStyleSheet(vu.STYLE + "QWidget#vueEleve { background: transparent; }")
+        hc = QHBoxLayout(corps)
+        hc.setContentsMargins(0, 0, 0, 0)
+        hc.setSpacing(18)
+        c = QFrame()
+        c.setObjectName("carteVue")
+        c.setMaximumWidth(470)
+        c.setMinimumWidth(380)
+        v = QVBoxLayout(c)
+        v.setContentsMargins(18, 18, 18, 18)
+        v.setSpacing(10)
+        t = QLabel("التلاميذ")
+        t.setObjectName("titreSection")
+        v.addWidget(t)
         self.classe = QComboBox()
         self.classe.currentIndexChanged.connect(lambda _: self.lister())
         self.recherche = QLineEdit()
-        self.recherche.setPlaceholderText("بحث: الاسم أو رقم مسار")
+        self.recherche.setPlaceholderText("البحث: الاسم أو رقم مسار")
         self.recherche.setClearButtonEnabled(True)
         self.recherche.textChanged.connect(lambda _: self.lister())
         self.annee = QComboBox()
         self.annee.currentIndexChanged.connect(lambda _: self.afficher())
-        h.addWidget(self.classe)
-        h.addWidget(self.recherche, 1)
+        v.addWidget(self.recherche)
+        h = QHBoxLayout()
+        h.addWidget(self.classe, 1)
         h.addWidget(QLabel("السنة:"))
         h.addWidget(self.annee)
         v.addLayout(h)
-        self.liste = tableau(["التلميذ(ة)", "القسم", "رقم مسار"], etirer=0)
-        self.liste.setMinimumHeight(170)
-        self.liste.setMaximumHeight(230)
-        self.liste.itemSelectionChanged.connect(self._selection)
-        v.addWidget(self.liste)
         h = QHBoxLayout()
-        b = QPushButton("طباعة بطاقة التلميذ")
-        b.setObjectName("principal")
-        b.clicked.connect(lambda: self.generer())
+        self.l_nombre = QLabel()
+        self.l_nombre.setObjectName("puceVue")
+        self.l_selection = QLabel()
+        self.l_selection.setObjectName("puceVue")
+        h.addWidget(self.l_nombre)
+        h.addWidget(self.l_selection)
+        h.addStretch()
+        v.addLayout(h)
+        self.liste = tableau(["التلميذ(ة)", "القسم", "رقم مسار"], etirer=0)
+        self.liste.setSelectionMode(self.liste.SelectionMode.ExtendedSelection)
+        self.liste.setMinimumHeight(420)
+        self.liste.itemSelectionChanged.connect(self._selection)
+        v.addWidget(self.liste, 1)
+        aide = QLabel("حدّد تلميذاً لمعاينة بطاقته، أو عدة تلاميذ (Ctrl أو Shift) لطباعة بطاقاتهم.")
+        aide.setObjectName("sousSection")
+        aide.setWordWrap(True)
+        v.addWidget(aide)
+        h = QHBoxLayout()
+        b = QPushButton("تحديد الكل")
+        b.clicked.connect(lambda: self.liste.selectAll())
         h.addWidget(b)
+        b = QPushButton("مسح التحديد")
+        b.clicked.connect(lambda: self.liste.clearSelection())
+        h.addWidget(b)
+        v.addLayout(h)
+        b = bouton_couleur("طباعة بطاقة التلميذ أو المحددين", "#1E6B8F", "imprimer")
+        b.clicked.connect(lambda: self.generer())
+        v.addWidget(b)
         b = QPushButton("بطاقات القسم كله")
         b.setToolTip("بطاقة لكل تلميذ في القسم المختار، صفحة لكل واحد")
         b.clicked.connect(lambda: self.generer(tous=True))
-        h.addWidget(b)
-        h.addStretch()
-        v.addLayout(h)
-        racine.addWidget(c)
+        v.addWidget(b)
+        hc.addWidget(c, 0)
+        self.zone_apercu = QVBoxLayout()
+        self.zone_apercu.setSpacing(16)
+        self.v_apercu = vu.etat_vide("apercu", "معاينة بطاقة التلميذ",
+                                     "اختر تلميذاً من اللائحة: يظهر هنا مساره ومستوى التحكم وملفه الشامل")
+        self.zone_apercu.addWidget(self.v_apercu)
+        hc.addLayout(self.zone_apercu, 1)
+        racine.addWidget(corps)
 
         self.c_fiche, v = carte("مسار التلميذ")
         self.titre = QLabel()
@@ -107,7 +151,7 @@ class PageFicheEleve(QWidget):
         self.obs.setWordWrap(True)
         v.addWidget(self.obs)
         self.c_fiche.hide()
-        racine.addWidget(self.c_fiche)
+        self.zone_apercu.addWidget(self.c_fiche)
 
         # ---- الملف الشامل (طلب المدير 2026-11-20) ----
         self.c_dossier, v = carte("الملف الشامل للتلميذ(ة)")
@@ -140,7 +184,8 @@ class PageFicheEleve(QWidget):
         self.l_dossier_vide.setWordWrap(True)
         v.addWidget(self.l_dossier_vide)
         self.c_dossier.hide()
-        racine.addWidget(self.c_dossier)
+        self.zone_apercu.addWidget(self.c_dossier)
+        self.zone_apercu.addStretch()
         self.dossier: dict | None = None
         self.section = "parcours"
         racine.addStretch()
@@ -175,9 +220,16 @@ class PageFicheEleve(QWidget):
             for j, x in enumerate((f"{e['prenom_ar']} {e['nom_ar']}", e["classe"] or "", e["code_massar"] or "")):
                 self.liste.setItem(i, j, cellule(x, e["id"]))
         self.liste.blockSignals(False)
+        self.l_nombre.setText(f"عدد التلاميذ: {len(self.lignes)}")
+        self.l_selection.setText("المحدد: 0")
+
+    def ids_selectionnes(self) -> list[int]:
+        rows = sorted({i.row() for i in self.liste.selectedIndexes()})
+        return [self.liste.item(r, 0).data(Qt.UserRole) for r in rows]
 
     def _selection(self) -> None:
         rows = {i.row() for i in self.liste.selectedIndexes()}
+        self.l_selection.setText(f"المحدد: {len(rows)}")
         if len(rows) == 1:
             self.charger(self.liste.item(rows.pop(), 0).data(Qt.UserRole))
 
@@ -213,6 +265,7 @@ class PageFicheEleve(QWidget):
         self.obs.setText("\n".join(obs) if obs else "لا معطيات تقويم بعد: استورد مستويات التعلم (TaRL) أو نتائج "
                                                     "الروائز في «المدرسة الرائدة ← شارة الريادة»، أو أدخل المستويات أعلاه.")
         self.c_fiche.show()
+        self.v_apercu.hide()
         self.dossier = fe.dossier_complet(self.f.conn, self.eid)
         for cle, titre, *_ in fe.SECTIONS_DOSSIER:
             n = len(self.dossier[cle])
@@ -266,7 +319,9 @@ class PageFicheEleve(QWidget):
         return True
 
     def generer(self, tous: bool = False):
-        ids = [e["id"] for e in self.lignes] if tous else ([self.eid] if self.eid is not None else [])
+        sel = self.ids_selectionnes()
+        ids = [e["id"] for e in self.lignes] if tous else (sel if len(sel) > 1 else
+                                                            ([self.eid] if self.eid is not None else []))
         if tous and self.classe.currentData() is None:
             message(self.message, "اختر قسماً أولاً لطبع بطاقات تلاميذه.", True)
             return None

@@ -28,4 +28,4 @@ def test_vue_ensemble(base, dossier):  # noqa: F811
     base.execute("INSERT INTO tuteur(eleve_id, role, telephone) VALUES (?, 'tuteur', '0600000000')", (a,))
     assert ve.telephone_tuteur(base, a) == "0600000000"
     assert not any("هاتف" in t for t, _ in ve.alertes(base, a))
-    assert ve.initiales("المثال", "يوسف") == "يا"
+    assert ve.initiales("المثال", "يوسف") == "يم"

@@ -718,7 +718,7 @@ class GrilleSemaine(QWidget):
 
     def paintEvent(self, ev):   # noqa: N802
         from PySide6.QtCore import QRectF
-        from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPen
+        from PySide6.QtGui import QColor, QFont, QPainter, QPen
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         W, H = self.width(), self.height()
@@ -757,21 +757,39 @@ class GrilleSemaine(QWidget):
             x1 = gauche + larg - (min(b, fin) - debut) / (fin - debut) * larg
             x2 = gauche + larg - (max(a, debut) - debut) / (fin - debut) * larg
             r = QRectF(x1 + 2, haut + k * hl + 5, max(8.0, x2 - x1 - 4), hl - 10)
+            # مظهر نموذج المدير 2026-11-29: بطاقة فاتحة بلون المادة، شارة التوقيت صفراء، ثم المادة والمدة
             c = QColor(couleur_matiere(s[3]))
-            g = QLinearGradient(r.topRight(), r.bottomLeft())
-            g.setColorAt(0, c.lighter(115))
-            g.setColorAt(1, c.darker(115))
+            fond = QColor(c)
+            fond.setAlpha(46)
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(0, 0, 0, 35))
-            p.drawRoundedRect(r.translated(1.5, 2.5), 9, 9)
-            p.setBrush(g)
+            p.setBrush(QColor(0, 0, 0, 18))
+            p.drawRoundedRect(r.translated(1, 2), 9, 9)
+            p.setBrush(QColor("#FFFFFF"))
             p.drawRoundedRect(r, 9, 9)
-            p.setPen(QColor("#FFFFFF"))
+            p.setBrush(fond)
+            p.setPen(QPen(c.lighter(130), 1))
+            p.drawRoundedRect(r, 9, 9)
             fs = QFont(f)
+            fs.setPointSizeF(7.5)
             fs.setBold(True)
             p.setFont(fs)
-            p.drawText(r.adjusted(5, 3, -5, -3), Qt.AlignCenter | Qt.TextWordWrap,
-                       f"{s[3]}\n{s[1]}–{s[2]}" + (f" · {s[4]}" if s[4] else ""))
+            badge = QRectF(r.center().x() - min(42, r.width() / 2 - 3), r.top() + 4, min(84, r.width() - 6), 15)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor("#FDE68A"))
+            p.drawRoundedRect(badge, 4, 4)
+            p.setPen(QColor("#78350F"))
+            p.drawText(badge, Qt.AlignCenter, f"{s[1]} - {s[2]}")
+            fm = QFont(f)
+            fm.setBold(True)
+            fm.setPointSizeF(9)
+            p.setFont(fm)
+            p.setPen(QColor("#0F172A"))
+            try:
+                duree = va._minutes(s[2]) - va._minutes(s[1])
+            except va.ErreurVieAdmin:
+                duree = 0
+            p.drawText(r.adjusted(4, 20, -4, -2), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap,
+                       s[3] + (f"\n{duree} دقيقة" if duree else "") + (f" · {s[4]}" if s[4] else ""))
         p.end()
 
 
@@ -882,14 +900,61 @@ class PageEmplois(QWidget):
         self.message_fiche.hide()
         wv.addWidget(self.message_fiche)
         self.fiche = FenetreFiche(self, "مسك استعمال الزمن", "", w, largeur=1000)
-        # ---- نافذة العرض ----
+        # ---- نافذة العرض (مظهر نموذج المدير 2026-11-29: بطاقات الأعداد، ملخص المواد، والجدول الملون) ----
+        from PySide6.QtWidgets import QFrame, QGridLayout
+        from idara.ui import vue_eleve as vu
+        from idara.ui.page_tanzim import STYLE_ISNAD, tuile_chiffre
+        from idara.ui.rihab import FluxLayout
         w = QWidget()
+        w.setObjectName("vueEleve")
+        w.setAttribute(Qt.WA_StyledBackground, True)
+        w.setStyleSheet(vu.STYLE + STYLE_ISNAD)
         wv = QVBoxLayout(w)
+        wv.setSpacing(14)
+        tete = QFrame()
+        tete.setObjectName("carteVue")
+        tv = QVBoxLayout(tete)
+        tv.setContentsMargins(20, 16, 20, 16)
+        tv.setSpacing(10)
         self.l_vue = QLabel()
-        self.l_vue.setObjectName("titreCarte")
-        wv.addWidget(self.l_vue)
+        self.l_vue.setObjectName("nomVue")
+        tv.addWidget(self.l_vue)
+        self.l_infos_vue = QLabel()
+        self.l_infos_vue.setObjectName("ligneInfo")
+        self.l_infos_vue.setWordWrap(True)
+        self.l_infos_vue.setStyleSheet("border: 1.5px solid #2563EB;")
+        tv.addWidget(self.l_infos_vue)
+        g = QGridLayout()
+        g.setSpacing(12)
+        self.chiffres_vue = {}
+        for n, (k, lib) in enumerate((("seances", "الحصص الموضوعة"), ("duree", "المدة الأسبوعية"),
+                                      ("matieres", "المواد المستعملة"), ("controle", "مراقبة الحصيص"))):
+            t, val = tuile_chiffre(lib)
+            self.chiffres_vue[k] = val
+            g.addWidget(t, 0, n)
+        tv.addLayout(g)
+        self.l_maintenant = QLabel()
+        self.l_maintenant.setObjectName("alerteInfo")
+        tv.addWidget(self.l_maintenant)
+        wv.addWidget(tete)
+        c_res = vu.CarteSection("ملخص المواد", "عدد الحصص والزمن الأسبوعي لكل مادة، محسوبان من الحصص الموضوعة",
+                                "statistiques", "#1565C0")
+        from PySide6.QtWidgets import QTableWidget
+        self.t_resume = QTableWidget(2, 1)
+        self.t_resume.setVerticalHeaderLabels(["ع. الحصص", "الزمن"])
+        self.t_resume.setMaximumHeight(110)
+        self.t_resume.setEditTriggers(QTableWidget.NoEditTriggers)
+        c_res.corps.addWidget(self.t_resume)
+        self.zone_puces = QWidget()
+        self.zone_puces.setStyleSheet("background: transparent;")
+        self.puces_vue = FluxLayout(self.zone_puces, 8, 8)
+        c_res.corps.addWidget(self.zone_puces)
+        wv.addWidget(c_res)
+        c_g = vu.CarteSection("التوقيت الأسبوعي", "الأيام صفوفاً والوقت من الصباح إلى المساء", "calendrier",
+                              "#7C3AED")
         self.grille_vue = GrilleSemaine()
-        wv.addWidget(self.grille_vue, 1)
+        c_g.corps.addWidget(self.grille_vue, 1)
+        wv.addWidget(c_g, 1)
         h = QHBoxLayout()
         b = bouton_couleur("تعديل الحصص", "#1565C0", "modifier")
         b.clicked.connect(lambda: self.saisir(self.pid))
@@ -1008,9 +1073,58 @@ class PageEmplois(QWidget):
         self.l_vue.setText(f"{nom} · {len(ss)} حصة" + (f" · {va.controle_emploi(self.f.conn, pid)['heures']}" if ss
                                                        else " · لم يُمسك بعد"))
         self.grille_vue.definir(ss)
+        self._resume_vue(p, ss)
         self.fiche_vue.definir_titre(f"استعمال الزمن: {nom}")
         self.fiche_vue.ouvrir()
         return self.fiche_vue
+
+    def _resume_vue(self, p, ss) -> None:
+        from PySide6.QtGui import QColor
+        from idara.services import annee as annee_srv
+        from idara.services import etablissement as et_srv
+        from idara.ui import vue_eleve as vu
+        r = va.resume_emploi(ss)
+        e = rh.enseignement(self.f.conn, p) if p else {"niveau": "", "classes": [], "nb_eleves": None}
+        etab = et_srv.lire_etablissement(self.f.conn)
+        a = annee_srv.annee_courante(self.f.conn)
+        self.l_infos_vue.setText("   ·   ".join(x for x in (
+            f"المؤسسة: {etab.nom_ar}" if etab else "", f"السنة الدراسية: {a['libelle']}" if a else "",
+            f"المستوى: {e['niveau'] or 'غير محدد'}", f"الأقسام المسندة: {'، '.join(e['classes']) or 'دون قسم مسند'}",
+            f"عدد التلاميذ: {e['nb_eleves']}" if e["nb_eleves"] not in (None, "") else "") if x))
+        try:
+            c_ = va.controle_emploi(self.f.conn, p.id) if p and ss else None
+        except va.ErreurVieAdmin:
+            c_ = None
+        ecarts = [m for m in (c_["matieres"] if c_ else []) if m["etat"] and m["etat"] != "الحصيص مكتمل"]
+        for k, v in (("seances", str(r["seances"])), ("duree", va.duree_texte(r["minutes"]).replace(" د", "")),
+                     ("matieres", str(len(r["matieres"]))),
+                     ("controle", "لم يُمسك" if not ss else (f"{len(ecarts)} فرق" if ecarts else "مطابق"))):
+            self.chiffres_vue[k].setText(v)
+        en_cours = va.seance_actuelle(ss)
+        self.l_maintenant.setText(f"الحصة الجارية الآن: {en_cours[3]} ({en_cours[1]} - {en_cours[2]})" if en_cours
+                                  else "لا توجد حصة في هذا الوقت.")
+        mats = list(r["matieres"].items())
+        t = self.t_resume
+        t.setColumnCount(len(mats) + 1)
+        t.setHorizontalHeaderLabels([m for m, _ in mats] + ["المجموع"])
+        for j, (m, d) in enumerate(mats):
+            for i, x in enumerate((str(d["n"]), va.duree_texte(d["minutes"]))):
+                it = _item(x, False)
+                it.setBackground(QColor(couleur_matiere(m)).lighter(175))
+                t.setItem(i, j, it)
+        for i, x in enumerate((str(r["seances"]), va.duree_texte(r["minutes"]))):
+            it = _item(x, False)
+            it.setBackground(QColor("#FEF9C3"))
+            t.setItem(i, len(mats), it)
+        t.horizontalHeader().setStretchLastSection(True)
+        vu.vider(self.puces_vue)
+        for m, d in mats:
+            c = QColor(couleur_matiere(m))
+            lab = QLabel(f"{m}   {va.duree_texte(d['minutes'])} · {d['n']} حصص/أسبوع")
+            lab.setStyleSheet(f"background: rgba({c.red()},{c.green()},{c.blue()},40); color: #0F172A; "
+                              f"border: 1px solid rgba({c.red()},{c.green()},{c.blue()},110); border-radius: 10px; "
+                              "padding: 6px 12px; font-weight: 700;")
+            self.puces_vue.addWidget(lab)
 
     def saisir(self, pid: int | None = None):
         self.fiche_vue.hide()

@@ -506,6 +506,16 @@ def test_page_personnel(app, config_tmp):
     selectionner(p.liste, 0)
     assert p.b_ouvrir.isEnabled() and p.ouvrir_fiche() is d and d.windowTitle().startswith("ملف الموظف: ")
     d.hide()
+    # توجيه المدير 2026-11-29: بطاقة الموظف على مظهر بطاقة التلميذ، ومنها «تعديل المعلومات»
+    vu = p.ouvrir_vue(pid)
+    assert vu is p.vue and vu.isVisible() and p.v_nom.text() == "فاطمة الأستاذة"
+    assert p.v_avatar.texte == "فأ" and "PS1-PS2" in p.v_classes.text() and "7654321" in p.v_puce.text()
+    assert p.v_badge_conges.text() == "0 رخصة" and not p.v_vide_conges.isHidden()
+    p.choisir_onglet_vue(1)
+    assert p.pile_vue.currentIndex() == 1 and p.v_g_adm.count() == 20
+    assert p.copier_ppr() == "7654321"
+    assert p.modifier_depuis_vue() is d and d.isVisible() and not vu.isVisible()
+    d.hide()
     p.afficher(pid)
     assert p.liste.horizontalHeaderItem(1).text() == "الوحدة المدرسية" and not p.liste.isColumnHidden(1)
     assert sorted(p.liste.item(i, 2).text() for i in range(2)) == ["الإدارة", "التدريس"]
@@ -1703,11 +1713,13 @@ def test_page_fiche_eleve(app, config_tmp, monkeypatch):
     assert f.page_courante() == "بطاقة التلميذ"
     p = f.page_fiche_eleve
     assert p.c_fiche.isHidden() and p.liste.rowCount() >= 1
+    assert not p.v_apercu.isHidden() and p.l_nombre.text().startswith("عدد التلاميذ")   # مظهر 2026-11-29
     assert p.generer() is None   # لا تلميذ مختار
     p.recherche.setText("X000000001")
     assert p.liste.rowCount() == 1
     selectionner(p.liste, 0)
     assert not p.c_fiche.isHidden() and p.t_tarl.rowCount() == 3 and not p.g_tarl.isHidden()
+    assert p.v_apercu.isHidden() and p.l_selection.text() == "المحدد: 1"
     assert p.t_tarl.item(0, 1).text() == "حرف" and p.t_tarl.item(0, 4).text() == "+1"
     assert p.g_etapes.isHidden()
     p.t_etapes.item(0, 0).setText("C")
@@ -1932,6 +1944,14 @@ def test_page_tanzim_tarbawi(app, config_tmp, monkeypatch):
     p.rafraichir()
     assert p.l_manquants.isHidden() and p.b_generer.isEnabled(), p.l_manquants.text()
     assert p.tables["enseignants"].rowCount() == 1 and "16.5" in p.tables["enseignants"].item(0, 7).text()
+    # مظهر «إسناد الأقسام» (نموذج المدير 2026-11-29): بطاقات الأعداد وسطر لكل أستاذ
+    assert p.chiffres["enseignants"].text() == "1" and int(p.chiffres["classes"].text()) >= 2
+    assert len(p.boutons_isnad) == 1
+    pid = next(iter(p.boutons_isnad))
+    fi = p.modifier_isnad(pid)
+    assert fi is not None and fi.isVisible() and f.page_courante() == "الموارد البشرية"
+    fi.hide()
+    f.aller_a("التنظيم التربوي")
     chemin = p.generer()
     assert chemin and chemin.exists() and ouverts == [chemin]
     f.close()
@@ -2966,6 +2986,10 @@ def test_pages_vie_admin(app, config_tmp, monkeypatch):
     assert e.liste.item(r, 2).text() == "1" and "1 س 30 د" in e.liste.item(r, 3).text()
     d = e.voir(pid)
     assert d.isVisible() and len(e.grille_vue.seances) == 1 and not e.grille_vue.grab().isNull()
+    # مظهر نموذج المدير 2026-11-29: بطاقات الأعداد وملخص المواد
+    assert e.chiffres_vue["seances"].text() == "1" and e.chiffres_vue["duree"].text() == "1:30"
+    assert e.t_resume.columnCount() == 2 and e.t_resume.item(1, 1).text() == "1:30"
+    assert e.puces_vue.count() == 1 and "المؤسسة" in e.l_infos_vue.text() and e.l_maintenant.text()
     d2 = e.saisir(pid)
     assert d2.isVisible() and not d.isVisible() and e.prof.currentData() == pid
     d2.hide()

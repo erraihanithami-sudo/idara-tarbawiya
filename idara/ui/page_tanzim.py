@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtWidgets import QLabel, QPushButton, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from idara.services import bureautique
 from idara.services import personnel as rh
@@ -15,6 +16,34 @@ from idara.ui.composants import carte
 from idara.ui.formulaires import champ
 from idara.ui.page_pedagogie import _grille, _page
 from idara.ui.saisie import cellule, message, tableau
+
+
+STYLE_ISNAD = """
+QFrame#tuileChiffre { background: #EFF6FF; border: 1px solid #DBEAFE; border-radius: 14px; }
+QLabel#libChiffre { color: #1E3A8A; font-weight: 700; background: transparent; }
+QLabel#valChiffre { color: #1D4ED8; font-size: 22pt; font-weight: 800; background: transparent; }
+QFrame#ligneIsnad { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; }
+QLabel#nomIsnad { color: #0F172A; font-weight: 800; font-size: 11.5pt; background: transparent; }
+QLabel#infoIsnad { color: #475569; background: transparent; }
+QLabel#puceClasse { background: #2563EB; color: white; border-radius: 9px; padding: 5px 12px; font-weight: 800; }
+QLabel#puceVide { background: #FEF3C7; color: #92400E; border-radius: 9px; padding: 5px 12px; font-weight: 700; }
+"""
+
+
+def tuile_chiffre(libelle: str) -> tuple[QFrame, QLabel]:
+    """بطاقة عدد على نموذج المدير: عنوان صغير وعدد كبير على خلفية زرقاء فاتحة."""
+    f = QFrame()
+    f.setObjectName("tuileChiffre")
+    v = QVBoxLayout(f)
+    v.setContentsMargins(20, 14, 20, 14)
+    v.setSpacing(4)
+    lib = QLabel(libelle)
+    lib.setObjectName("libChiffre")
+    val = QLabel("0")
+    val.setObjectName("valChiffre")
+    v.addWidget(lib)
+    v.addWidget(val)
+    return f, val
 
 
 def _d(v) -> str:
@@ -51,6 +80,33 @@ class PageTanzim(QWidget):
         self.fiche_insp = en_fenetre(self, c, "المفتشون التربويون", "", 820, ("enregistrer_inspecteurs",))
         racine.addWidget(bouton_lanceur("المفتشون التربويون", lambda: self.fiche_insp.ouvrir(), "#6A1B9A",
                                         "modifier"))
+
+        # ---- إسناد الأقسام والمستويات للأساتذة (مظهر نموذج المدير 2026-11-29) ----
+        self.zone_isnad = QWidget()
+        self.zone_isnad.setStyleSheet(STYLE_ISNAD)
+        zi = QVBoxLayout(self.zone_isnad)
+        zi.setContentsMargins(0, 0, 0, 0)
+        zi.setSpacing(14)
+        g = QGridLayout()
+        g.setSpacing(14)
+        self.chiffres = {}
+        for n, (k, lib) in enumerate((("enseignants", "الأساتذة"), ("niveaux", "المستويات"),
+                                      ("classes", "الأقسام"), ("eleves", "التلاميذ"))):
+            t, val = tuile_chiffre(lib)
+            self.chiffres[k] = val
+            g.addWidget(t, 0, n)
+        zi.addLayout(g)
+        c, v = carte("الأقسام والمستويات المسندة")
+        aide = QLabel("يمكن أن يُسند للأستاذ الواحد أكثر من قسم وأكثر من مستوى. الإسناد يُعدَّل من ملف الأستاذ، "
+                      "فيظهر في لوائح التلاميذ وبطاقة الأستاذ واستعمالات الزمن.")
+        aide.setObjectName("etiquette")
+        aide.setWordWrap(True)
+        v.addWidget(aide)
+        self.lignes_isnad = QVBoxLayout()
+        self.lignes_isnad.setSpacing(10)
+        v.addLayout(self.lignes_isnad)
+        zi.addWidget(c)
+        racine.addWidget(self.zone_isnad)
 
         self.tables = {}
         for cle, titre, cols in (
@@ -126,6 +182,7 @@ class PageTanzim(QWidget):
                            f"{p.matiere_tarl or p.matiere or '—'} / {p.matiere or '—'}",
                            f"{p.classes_tarl or cl or '—'} / {cl or '—'}", str(nb if nb is not None else "")])
         self._remplir("enseignants", lignes)
+        self._remplir_isnad(d["enseignants"] + d["charges_in"])
         self._remplir("charges_in", [[p.unite, nom(p), p.ppr, p.etab_charge, _d(p.date_charge),
                                       f"{rh.grade_court(p.grade) or '—'} ({_d(p.date_grade)})",
                                       f"{p.echelon or '—'} ({_d(p.date_echelon)})", _note(p), classes(p)[0]]
@@ -138,6 +195,60 @@ class PageTanzim(QWidget):
         self.l_manquants.setText("لا تُولَّد الوثيقة قبل إكمال المعطيات التالية:\n• " + "\n• ".join(m) if m else "")
         self.l_manquants.setVisible(bool(m))
         self.b_generer.setEnabled(not m)
+
+    def _remplir_isnad(self, profs: list) -> None:
+        from idara.ui import vue_eleve as vu
+        conn = self.f.conn
+        vu.vider(self.lignes_isnad)
+        classes = conn.execute("SELECT COUNT(*) FROM classe c JOIN annee_scolaire a ON a.id=c.annee_id "
+                               "WHERE a.est_courante=1").fetchone()[0]
+        eleves = conn.execute("SELECT COUNT(*) FROM inscription i JOIN annee_scolaire a ON a.id=i.annee_id "
+                              "WHERE a.est_courante=1 AND i.statut IN ('inscrit','arrive')").fetchone()[0]
+        niveaux = conn.execute("SELECT COUNT(DISTINCT i.niveau_id) FROM inscription i JOIN annee_scolaire a "
+                               "ON a.id=i.annee_id WHERE a.est_courante=1 AND i.niveau_id IS NOT NULL").fetchone()[0]
+        for k, n in (("enseignants", len(profs)), ("niveaux", niveaux), ("classes", classes), ("eleves", eleves)):
+            self.chiffres[k].setText(str(n))
+        self.boutons_isnad: dict[int, QPushButton] = {}
+        for p in profs:
+            e = rh.enseignement(conn, p)
+            f = QFrame()
+            f.setObjectName("ligneIsnad")
+            h = QHBoxLayout(f)
+            h.setContentsMargins(16, 10, 16, 10)
+            h.setSpacing(10)
+            v = QVBoxLayout()
+            v.setSpacing(2)
+            n = QLabel(f"{p.prenom_ar} {p.nom_ar}")
+            n.setObjectName("nomIsnad")
+            i = QLabel(" · ".join(x for x in (e["niveau"] or "", f"{e['nb_eleves']} تلميذاً"
+                                              if e["nb_eleves"] not in (None, "") else "", p.matiere or "") if x))
+            i.setObjectName("infoIsnad")
+            i.setWordWrap(True)
+            v.addWidget(n)
+            v.addWidget(i)
+            h.addLayout(v, 1)
+            for code in e["classes"]:
+                c = QLabel(code)
+                c.setObjectName("puceClasse")
+                h.addWidget(c)
+            if not e["classes"]:
+                c = QLabel("دون قسم مسند" if not p.niveau_enseigne else "إسناد يدوي")
+                c.setObjectName("puceVide")
+                h.addWidget(c)
+            b = QPushButton("تعديل الإسناد")
+            b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(lambda _=False, pid=p.id: self.modifier_isnad(pid))
+            self.boutons_isnad[p.id] = b
+            h.addWidget(b)
+            self.lignes_isnad.addWidget(f)
+        if not profs:
+            self.lignes_isnad.addWidget(vu.etat_vide("personnes", "لا أساتذة مسجلون",
+                                                     "يُضاف الأساتذة من «الموارد البشرية»"))
+
+    def modifier_isnad(self, pid: int):
+        """ملف الأستاذ في نافذته (الإسناد في قسم «التدريس»)."""
+        self.f.aller_a("الموارد البشرية")
+        return self.f.page_rh.ouvrir_fiche(pid)
 
     def enregistrer_inspecteurs(self) -> bool:
         try:
