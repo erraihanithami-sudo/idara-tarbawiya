@@ -93,7 +93,9 @@ def test_vacances_entete_dans_le_corps_et_filigrane_ajoute(pret, dossier):
 
 def test_convocation_sans_entete_reste_valide(pret, dossier):
     parties = _generer(pret, dossier, "convocation_parent")
-    assert not [n for n in parties if n.startswith("word/media/idara_")]
+    # طلب المدير 2026-11-30: قالب بلا ترويسة يحمل العلامة المائية في ترويسة تُنشأ له
+    assert len([n for n in parties if n.startswith("word/media/idara_")]) == 1
+    assert "word/header90.xml" in parties
 
 
 def test_sans_identite_rien_ne_change(dossier, conn):
@@ -159,3 +161,36 @@ def test_pied_en_image(pret, dossier, tmp_path, code):
         rels = parties[f"word/_rels/{n.split('/')[1]}.rels"].decode()
         assert rid in rels
     assert "مدرسة تجريبية - الهاتف 0500000000" not in m.texte_complet(_zip(parties))
+
+
+def test_filigrane_sans_entete_et_documents_construits(tmp_path):
+    """طلب المدير 2026-11-30: العلامة المائية في الوثائق التي لا ترويسة لها (قوالب أو وثائق يبنيها البرنامج)."""
+    from docx import Document
+
+    from idara.services import docs_association as da
+    img = idt.Image.depuis_fichier(_image(tmp_path / "f.png", 300, 300))
+    # قالب بلا ترويسة: تُنشأ ترويسة تحمل العلامة
+    nu = tmp_path / "nu.docx"
+    Document().save(nu)
+    assert not any(n.startswith("word/header") for n in _parties(nu.read_bytes()))
+    sortie = idt.appliquer_identite(nu.read_bytes(), filigrane=img)
+    p = _parties(sortie)
+    assert "word/header90.xml" in p and b"filigrane.png" in p["word/header90.xml"]
+    assert b"header90.xml" in p["word/_rels/document.xml.rels"] and b"headerReference" in p["word/document.xml"]
+    assert b"/word/header90.xml" in p["[Content_Types].xml"]
+    Document(io.BytesIO(sortie))   # تبقى الوثيقة مقروءة
+    # وثيقة يبنيها البرنامج: العلامة عند الحفظ إن سُجّل المزوّد
+    ancien = da.fournisseur_filigrane
+    try:
+        da.fournisseur_filigrane = lambda: img
+        d = da._nouveau(paysage=True)
+        da.para(d, "اختبار")
+        d.save(tmp_path / "b.docx")
+        assert any(b"filigrane.png" in v for k, v in _parties((tmp_path / "b.docx").read_bytes()).items()
+                   if k.startswith("word/header"))
+        da.fournisseur_filigrane = None
+        d2 = da._nouveau()
+        d2.save(tmp_path / "c.docx")
+        assert not any(b"filigrane.png" in v for v in _parties((tmp_path / "c.docx").read_bytes()).values())
+    finally:
+        da.fournisseur_filigrane = ancien

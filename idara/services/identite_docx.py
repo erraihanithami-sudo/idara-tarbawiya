@@ -301,6 +301,43 @@ def _paragraphe_image(rid: str, image: Image, id_dessin: int) -> etree._Element:
     return etree.fromstring(xml)
 
 
+TYPE_ENTETE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header"
+CT_ENTETE = "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"
+
+
+def _creer_entete(pk: "Paquet") -> str | None:
+    """وثيقة بلا ترويسة (قالب أو وثيقة مبنية بالبرنامج): تُنشأ ترويسة فارغة لكل الأقسام لتحمل العلامة المائية
+    (طلب المدير 2026-11-30: الوثائق لا تحمل العلامة المائية)."""
+    nom = "word/header90.xml"   # رقم بعيد عن ترويسات القوالب
+    doc = etree.fromstring(pk.c["word/document.xml"])
+    sects = list(doc.iter(q(W, "sectPr")))
+    if not sects:
+        return None
+    pk._ajouter(nom, (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                      f'<w:hdr xmlns:w="{W}" xmlns:r="{R}"><w:p/></w:hdr>').encode())
+    ct = etree.fromstring(pk.c["[Content_Types].xml"])
+    if not any(o.get("PartName") == "/" + nom for o in ct.iter(q(CT, "Override"))):
+        etree.SubElement(ct, q(CT, "Override"), PartName="/" + nom, ContentType=CT_ENTETE)
+        pk.c["[Content_Types].xml"] = _xml(ct)
+    rels = pk.relations("word/document.xml")
+    existants = {r.get("Id") for r in rels}
+    n = 1
+    while f"rIdIdaraH{n}" in existants:
+        n += 1
+    rid = f"rIdIdaraH{n}"
+    etree.SubElement(rels, q(PR, "Relationship"), Id=rid, Type=TYPE_ENTETE, Target="header90.xml")
+    pk._ajouter(pk.chemin_rels("word/document.xml"), _xml(rels))
+    for sect in sects:
+        if any(h.get(q(W, "type")) == "default" for h in sect.findall(q(W, "headerReference"))):
+            continue
+        ref = etree.Element(q(W, "headerReference"))
+        ref.set(q(W, "type"), "default")
+        ref.set(q(R, "id"), rid)
+        sect.insert(0, ref)
+    pk.c["word/document.xml"] = _xml(doc)
+    return nom
+
+
 # ---------- التطبيق ----------
 
 def appliquer_identite(contenu: bytes, entete: Image | None = None,
@@ -310,6 +347,9 @@ def appliquer_identite(contenu: bytes, entete: Image | None = None,
         return contenu
     pk = Paquet(contenu)
     entete_defaut, pied_defaut, entetes = pk.parties_section()
+    if filigrane and not entetes:
+        entete_defaut = _creer_entete(pk)
+        entetes = [entete_defaut] if entete_defaut else []
     racines = {n: etree.fromstring(d) for n, d in pk.c.items() if _PARTIE.match(n)}
     filigrane_pose = False
     pied_pose = False

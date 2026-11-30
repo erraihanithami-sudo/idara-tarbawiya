@@ -12,6 +12,8 @@
 
 from __future__ import annotations
 
+import os
+
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -148,8 +150,36 @@ def _largeurs(t, largeurs: list[float]) -> None:
             c.width = Cm(l)
 
 
+# العلامة المائية للمؤسسة في كل وثيقة يبنيها البرنامج (طلب المدير 2026-11-30): يسجل البرنامج عند تشغيله دالة ترجع
+# صورة العلامة المائية (أو None). None هنا: لا علامة (الاختبارات والأدوات).
+fournisseur_filigrane = None
+
+
+def poser_filigrane(chemin) -> None:
+    """يضع العلامة المائية في وثيقة محفوظة. لا يفشل الحفظ بسببها."""
+    from pathlib import Path as _P
+    if fournisseur_filigrane is None:
+        return
+    try:
+        img = fournisseur_filigrane()
+        if img is None:
+            return
+        from idara.services.identite_docx import appliquer_identite
+        c = _P(chemin)
+        c.write_bytes(appliquer_identite(c.read_bytes(), filigrane=img))
+    except Exception:  # noqa: BLE001, S110 — صورة غير مقروءة أو ملف مقفل: تبقى الوثيقة دون علامة
+        pass
+
+
 def _nouveau(paysage=False) -> Document:
     d = Document()
+    _sauver = d.save
+
+    def save(chemin, _s=_sauver):
+        _s(chemin)
+        if isinstance(chemin, (str, os.PathLike)):
+            poser_filigrane(chemin)
+    d.save = save
     s = d.sections[0]
     s.page_height, s.page_width = Cm(29.7), Cm(21)
     if paysage:

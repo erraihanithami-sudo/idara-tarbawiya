@@ -198,19 +198,16 @@ def generer_releve(conn: sqlite3.Connection, dossier, portee: str = "classes", c
         c = dc.champs_communs(conn)
     except dc.ErreurDocument as e:
         raise ErreurFrais(str(e)) from None
-    m = r["montants"]
     d = _nouveau(paysage=portee != "classe")
     e = etab_srv.lire_etablissement(conn)
     if e and e.logo_path and (dossier.racine / e.logo_path).exists():
         d.add_picture(str(dossier.racine / e.logo_path), width=Cm(17 if portee == "classe" else 24))
     para(d, "مخرجات الواجبات المدرسية", gras=True, taille=20, centre=True, apres=0)
-    sous = {"etablissement": "المؤسسة كاملة (حسب المستوى)", "classes": "حسب الأقسام",
-            "classe": f"القسم {classe}"}[portee]
-    para(d, f"{sous} · الموسم الدراسي {a['libelle']}" + (f" · {unite}" if unite else ""), centre=True, taille=13,
-         apres=4)
-    para(d, "المبالغ المعتمدة للتلميذ الواحد: " + "، ".join(
-        f"{lib} {_dh(m[k])}" + (" درهم" if m[k] is not None else "") for k, lib in ELEMENTS.items()), taille=11,
-        apres=6)
+    # طلب المدير 2026-11-30: في الأعلى الموسم الدراسي والوحدة المدرسية فقط (والقسم في لائحة قسم واحد)
+    para(d, " · ".join(x for x in (f"القسم {classe}" if portee == "classe" else "",
+                                     f"الموسم الدراسي {a['libelle']}",
+                                     f"الوحدة المدرسية: {unite}" if unite else "") if x),
+         centre=True, taille=13, apres=6)
     ks = list(ELEMENTS)
     if portee == "classe":
         entetes = ["ر.ت", "الاسم الكامل", "رمز مسار"] + [ELEMENTS[k] for k in ks] + ["المبلغ المؤدى (درهم)"]
@@ -254,15 +251,7 @@ def generer_releve(conn: sqlite3.Connection, dossier, portee: str = "classes", c
     for j, v in enumerate(vals):
         _cellule(t.cell(i, j), v, gras=True, taille=10)
         _ombre(t.cell(i, j))
-    tt = r["totaux"]
-    para(d, apres=6)
-    para(d, f"المبلغ الإجمالي المتحصل عليه: {_dh(tt['total'])} درهم، من {tt['eleves']} تلميذاً وتلميذة.", gras=True,
-         taille=12, apres=2)
-    for k, lib in ELEMENTS.items():
-        x = tt["elements"][k]
-        reste = tt["eleves"] - x["payes"]
-        para(d, f"• {lib}: أدّاه {x['payes']} من {tt['eleves']}" + (f"، والباقي {reste}" if reste else "، الجميع")
-             + (f" · {_dh(x['montant'])} درهم" if x["montant"] is not None else ""), taille=11, apres=0)
+    # تحت الجدول: «حرر ب...» وتوقيع المدير فقط (طلب المدير 2026-11-30)
     para(d, apres=8)
     para(d, f"حرر ب{c['ville']} في: {tx.date_chiffres(datetime.now().date().isoformat())}", taille=12, apres=4)
     para(d, f"توقيع {c['mudir_moassasa']}", gras=True, taille=13)

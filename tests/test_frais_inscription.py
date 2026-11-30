@@ -86,8 +86,13 @@ def test_mokhrajat_wajibat(base, dossier):  # noqa: F811
         d = Document(p)
         texte = "\n".join(x.text for x in d.paragraphs)
         cellules = " ".join(c.text for t in d.tables for row in t.rows for c in row.cells)
-        assert "مخرجات الواجبات المدرسية" in texte and "المبلغ الإجمالي المتحصل عليه" in texte
+        assert "مخرجات الواجبات المدرسية" in texte and "الموسم الدراسي" in texte and "حرر ب" in texte
+        # طلب المدير 2026-11-30: لا نص تحت الجدول سوى «حرر ب...» والتوقيع، ولا «المبالغ المعتمدة» ولا «المؤسسة كاملة»
+        for x in ("المبلغ الإجمالي المتحصل عليه", "المبالغ المعتمدة", "المؤسسة كاملة", "حسب الأقسام", "أدّاه"):
+            assert x not in texte
+        assert ("القسم " in texte) == (portee == "classe")
         assert "المجموع" in cellules and "التأمين المدرسي" in cellules
+
 
 
 def test_fiche_collecte_vierge(base, dossier):  # noqa: F811

@@ -783,6 +783,11 @@ class BarreLaterale(QFrame):
         super().paintEvent(ev)
 
 
+def dc_identite(conn, dossier):
+    from idara.services.documents import identite
+    return identite(conn, dossier)
+
+
 class FenetrePrincipale(QMainWindow):
     reinitialisation = Signal(object)   # مسار النسخة المأخوذة قبل التصفير
     progression = None   # شريط شاشة الترحيب (تضعه app.main): progression(قيمة، نص)
@@ -798,6 +803,9 @@ class FenetrePrincipale(QMainWindow):
         super().__init__()
         self.dossier = dossier
         self.conn = ouvrir_base(dossier.base)
+        # العلامة المائية في كل وثيقة يبنيها البرنامج (طلب المدير 2026-11-30)
+        from idara.services import docs_association as _da
+        _da.fournisseur_filigrane = lambda: dc_identite(self.conn, self.dossier)[1]
         self.setWindowTitle(f"{NOM_APPLICATION} {__version__}")
         self.resize(1280, 800)
 
