@@ -801,6 +801,16 @@ def main(sortie: Path) -> None:
         photo(f, "88_eleves_filtres")
         f.aller_a("السبورة المرجعية")
         photo(f, "88b_sabboura_maalaqat")
+        try:
+            from datetime import date as _d
+            from idara.services import emprunts as _em
+            _em.enregistrer(f.conn, _em.Emprunt("خريطة المغرب الحائطية", "أستاذ تجريبي", _d.today().isoformat()))
+            _x = _em.enregistrer(f.conn, _em.Emprunt("جهاز عرض (Data show)", "أستاذة تجريبية", _d.today().isoformat()))
+            _em.retourner(f.conn, _x, _d.today().isoformat(), "جيدة")
+        except Exception as e:  # noqa: BLE001
+            print("capture emprunts:", e)
+        f.aller_a("إعارة الوسائل التعليمية والتجهيزات")
+        photo(f, "88c_emprunts")
         f.aller_a("التلاميذ")
         f.aller_a("مجالس المؤسسة")
         photo(f.page_conseils_etab, "89_conseils_liste")

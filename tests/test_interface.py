@@ -164,11 +164,12 @@ def test_navigation_deroulante(app, config_tmp):
     f.boutons[i].click()   # النقر على القسم يفتح فروعه ويعرض رحبته (2026-11-14)
     assert f.est_ouvert(i) and not f.est_ouvert(0) and f.page_courante() is None and f.rahba_courante() == i
     assert f.groupe.checkedButton() is None and f.boutons[i].actif
-    assert [b.text().split("  ")[0] for b in f.sous[i]][:3] == ["تدبير التسجيلات", "الجرد", "جمعية دعم مدرسة النجاح"]
+    assert [b.text().split("  ")[0] for b in f.sous[i]][:4] == [
+        "تدبير التسجيلات", "الجرد", "إعارة الوسائل التعليمية والتجهيزات", "جمعية دعم مدرسة النجاح"]   # 2026-11-30
     assert "قريباً" not in f.sous[i][1].text() and "قريباً" not in f.sous[i][2].text()   # الجرد مبرمج (2026-11-13)
     assert not any("قريباً" in b.text() for b in f.sous[i])   # الجمعيتان مبرمجتان (2026-11-24)
-    f.sous[i][2].click()
-    assert f.page_courante() == "جمعية دعم مدرسة النجاح" and f.sous[i][2].isChecked() and f.boutons[i].actif
+    f.sous[i][3].click()
+    assert f.page_courante() == "جمعية دعم مدرسة النجاح" and f.sous[i][3].isChecked() and f.boutons[i].actif
     f.boutons[i].click()   # الضغطة الثانية تطوي الفروع، والصفحة تبقى
     assert not f.est_ouvert(i) and f.page_courante() == "جمعية دعم مدرسة النجاح"
     f.aller_a("الجرد")
@@ -3561,4 +3562,43 @@ def test_tarqiya_trois_pages(app, config_tmp, monkeypatch):
     x.c_annee.setCurrentIndex(x.c_annee.findData(2026))
     assert x.table.rowCount() == 2 and not x.l_examen.isHidden() and "115x26" in x.l_examen.text()
     assert x.generer_fiches() is not None and "2 بطاقة" in x.message.text()
+    f.close()
+
+
+def test_page_emprunts(app, config_tmp):
+    """سجل إعارة الوسائل التعليمية والتجهيزات (طلب المدير 2026-11-30): نافذة منبثقة للإضافة والإرجاع، وصفحة ثابتة."""
+    from datetime import date
+    from idara.services import emprunts as em
+    from idara.services import inventaire as inv
+    f = _fenetre_avec_eleves(config_tmp)
+    inv.enregistrer(f.conn, inv.Article(designation="مجسم الجهاز الهضمي", date_inscription=date.today().isoformat(),
+                                        type="وسائل تعليمية"))
+    f.aller_a("إعارة الوسائل التعليمية والتجهيزات")
+    p = f.page_emprunts
+    assert f.page_courante() == "إعارة الوسائل التعليمية والتجهيزات"
+    assert not p.v_cours.isHidden() and p.t_cours.isHidden() and p.chiffres["en_cours"].text() == "0"
+    assert p.ouvrir_retour() is None and "حدد" in p.message.text()
+    fi = p.ouvrir_nouveau()
+    assert fi.isVisible() and p.c_materiel.findText("مجسم الجهاز الهضمي") > 0 and not p.c_date_retour.isEnabled()
+    assert p.enregistrer() is None and p.fiche.isVisible() and "إجباري" in p.msg_fiche.text()
+    p.c_materiel.setCurrentIndex(p.c_materiel.findText("مجسم الجهاز الهضمي"))
+    p.c_emprunteur.setCurrentText("أستاذ تجريبي")
+    eid = p.enregistrer()
+    assert eid and not p.fiche.isVisible() and p.t_cours.rowCount() == 1 and not p.t_cours.isHidden()
+    assert em.lire(f.conn, eid).inventaire_id is not None and p.badge_cours.text() == "1 معارة"
+    assert p.chiffres["en_cours"].text() == "1" and p.chiffres["emprunteurs"].text() == "1"
+    p.t_cours.setCurrentCell(0, 0)
+    fr = p.ouvrir_retour()
+    assert fr.isVisible() and "مجسم الجهاز الهضمي" in p.l_retour.text()
+    p.r_etat.setCurrentText("معطلة")
+    assert p.retourner() and not fr.isVisible() and p.t_rendus.rowCount() == 1 and p.t_cours.isHidden()
+    assert p.chiffres["degrades"].text() == "1" and p.t_rendus.item(0, 6).text() == "معطلة"
+    p.t_rendus.setCurrentCell(0, 0)
+    assert p.ouvrir_modifier().isVisible() and p.c_date_retour.isEnabled()
+    p.fiche.hide()
+    assert p.generer() is not None
+    p.recherche.setText("غير موجود")
+    assert p.t_rendus.isHidden()
+    p.recherche.clear()
+    assert p.supprimer(confirmer=False) and em.lister(f.conn) == []
     f.close()

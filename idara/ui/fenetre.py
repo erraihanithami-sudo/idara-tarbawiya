@@ -48,6 +48,7 @@ from idara.ui.page_statistiques import PageStatistiques
 from idara.ui.page_inscriptions import PageInscriptions
 from idara.ui.page_absences import PageAbsences
 from idara.ui.page_soutien import PageSoutien
+from idara.ui.page_emprunts import PageEmprunts
 from idara.ui.page_inventaire import PageInventaire
 from idara.ui.page_structure import PageStructure
 from idara.ui.page_parents import PageParents
@@ -574,6 +575,7 @@ SECTIONS = [
                          ("التحفيز والتشجيع", "التحفيز والتشجيع"), ("الانفتاح والشراكة", "الانفتاح والشراكة"),
                          ("الإعلام والتواصل", "الإعلام والتواصل")]),
     ("التدبير المالي والمادي", [("التسجيلات", "تدبير التسجيلات"), ("الجرد", "الجرد"),
+                                ("إعارة الوسائل", "إعارة الوسائل التعليمية والتجهيزات"),
                                 ("جمعية دعم مدرسة النجاح", "جمعية دعم مدرسة النجاح"),
                                 ("الجمعية الرياضية", "الجمعية الرياضية"),
                                 ("جمعية تنمية التعاون المدرسي", "جمعية تنمية التعاون المدرسي"),
@@ -742,6 +744,7 @@ MOTS_CLES = {"ملفات الأساتذة": "طلب إرسال ملف إداري
              "محاضر الموارد البشرية": "محضر التحاق دخول خروج توقيع",
              "تسليم المهام": "محضر تسليم المهام المدير الجديد السابق مفاتيح أختام بنايات",
              "الجرد": "جرد ممتلكات تجهيزات سجل الجرد فاتورة محو",
+             "إعارة الوسائل التعليمية والتجهيزات": "إعارة استعارة إرجاع وسائل تعليمية تجهيزات سجل الإعارة",
              "السكنيات": "سكن سكنية مسكن إداري وظيفي تباري إسناد نقط مذكرة 40 معاينة إفراغ",
              "البنية المادية": "حجرات مباني ملاعب مراحيض مرافق صحية بنايات إعاقة",
              "أولياء الأمور": "ولي الأب الأم هاتف وصاية آباء",
@@ -859,7 +862,7 @@ class FenetrePrincipale(QMainWindow):
             "page_inscriptions": lambda: PageInscriptions(self), "page_absences": lambda: PageAbsences(self),
             "page_soutien": lambda: PageSoutien(self), "page_projet": lambda: PageProjet(self),
             "page_pv_rh": lambda: PagePvRh(self), "page_passation": lambda: PagePassation(self),
-            "page_inventaire": lambda: PageInventaire(self), "page_structure": lambda: PageStructure(self),
+            "page_inventaire": lambda: PageInventaire(self), "page_emprunts": lambda: PageEmprunts(self), "page_structure": lambda: PageStructure(self),
             "page_parents": lambda: PageParents(self), "page_sabboura": lambda: PageSabboura(self),
             "page_asso_legal": lambda: PageAssoLegal(self), "page_garde": lambda: PageGarde(self),
             "page_transport": lambda: PageTransport(self), "page_emplois": lambda: PageEmplois(self),
@@ -912,7 +915,8 @@ class FenetrePrincipale(QMainWindow):
             "الوثائق": "page_docs", "دليل الاستخدام": "page_guide", "الإحصائيات": "page_stats",
             "التسجيلات": "page_inscriptions", "تتبع الغياب": "page_absences", "الدعم التربوي": "page_soutien",
             "مشروع المؤسسة": "page_projet", "محاضر الموارد البشرية": "page_pv_rh",
-            "تسليم المهام": "page_passation", "الجرد": "page_inventaire", "البنية المادية": "page_structure",
+            "تسليم المهام": "page_passation", "الجرد": "page_inventaire",
+            "إعارة الوسائل التعليمية والتجهيزات": "page_emprunts", "البنية المادية": "page_structure",
             "أولياء الأمور": "page_parents", "السبورة المرجعية": "page_sabboura",
             "الوثائق القانونية للجمعيات": "page_asso_legal", "جدول الحراسة": "page_garde",
             "النقل المدرسي": "page_transport", "استعمالات الزمن": "page_emplois"}

@@ -64,6 +64,7 @@ DESCRIPTIONS = {
     "الإعلام والتواصل": "إعلانات مزخرفة بعشرة قوالب، واستدعاءات أولياء الأمور.",
     "التسجيلات": "واجبات التسجيل والتأمين ووصولاتها.",
     "الجرد": "سجل الجرد حسب نوع التجهيز.",
+    "إعارة الوسائل التعليمية والتجهيزات": "إعارة الوسائل للأساتذة وإرجاعها وحالتها.",
     "جمعية دعم مدرسة النجاح": "المداخيل والمصاريف والميزانية والتقارير، والصرف: سند الطلب والاتفاقية.",
     "الجمعية الرياضية": "الانخراطات وتحويل الحصص، والمداخيل والمصاريف.",
     "الترقية في الرتبة": "المعنيون بالرتبة الموالية حسب السنة، وأنساق الترقي.",
@@ -320,6 +321,8 @@ def compteur(fenetre, page: str) -> str:
                                     "('inscrit','arrive')", (aid,)), "تلميذاً"),
         "الموارد البشرية": (_compter(conn, "SELECT COUNT(*) FROM personnel WHERE statut='actif'"), "إطاراً"),
         "الجرد": (_compter(conn, "SELECT COUNT(*) FROM inventaire"), "سطراً"),
+        "إعارة الوسائل التعليمية والتجهيزات": (_compter(
+            conn, "SELECT COUNT(*) FROM emprunt_materiel WHERE date_retour IS NULL"), "معارة حالياً"),
         "أولياء الأمور": (_compter(conn, "SELECT COUNT(DISTINCT eleve_id) FROM tuteur"), "تلميذاً بوليّه"),
         "الأندية والأنشطة": (_compter(conn, "SELECT COUNT(*) FROM club WHERE annee_id=?", (aid,)), "نادياً"),
     }.get(page, (None, ""))
@@ -362,7 +365,8 @@ _MOTS_PICTOS = (("روابط", "ouvrir"), ("مفكرة", "calendrier"), ("برن
                 ("الغياب", "absent"), ("حركية", "repartir"), ("الفائض", "repartir"), ("التنظيم", "repartir"),
                 ("السلوك", "rappel"), ("الإعلام", "rappel"), ("التحفيز", "valider"), ("الامتحان", "valider"),
                 ("المراقبة", "valider"), ("الاستيراد", "importer"), ("الصادر", "envoyer"), ("المراسلات", "envoyer"),
-                ("الجرد", "maison"), ("البنية", "maison"), ("السكنيات", "maison"), ("جمعية", "personnes"),
+                ("الجرد", "maison"), ("إعارة", "envoyer"), ("البنية", "maison"), ("السكنيات", "maison"),
+                ("جمعية", "personnes"),
                 ("الجمعية", "personnes"), ("مجالس", "personnes"), ("أولياء", "personnes"), ("الأطر", "personnes"),
                 ("الأعوان", "personnes"), ("فريق", "personnes"), ("التلاميذ", "personnes"), ("الأندية", "personnes"),
                 ("خليتا", "personnes"), ("الشراكة", "personnes"), ("التسجيلات", "modifier"), ("بطاقة", "apercu"),
