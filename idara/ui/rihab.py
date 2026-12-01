@@ -35,6 +35,7 @@ DESCRIPTIONS = {
     "التلاميذ": "البحث عن تلميذ ووثائقه: الشهادات والبطاقات.",
     "حركية التلاميذ": "الوافدون والمغادرون وملفاتهم المدرسية.",
     "تتبع السلوك": "ملاحظات السلوك واستدعاء أولياء الأمور.",
+    "الإنذار المبكر للهدر": "التلاميذ المهددون بالانقطاع: الغياب والتأخر الدراسي والتكرار والسلوك.",
     "أولياء الأمور": "معلومات الأولياء ورسائل واتساب الجاهزة.",
     "النقل المدرسي": "الحافلات والمسارات والمستفيدون.",
     "الصحة والسلامة": "الحوادث المدرسية ووضعية ملفاتها، والفحوصات الطبية للتلاميذ.",
@@ -298,6 +299,14 @@ class Hero(QFrame):
         p.end()
 
 
+def _inzar(conn) -> int:
+    try:
+        from idara.services import inzar
+        return inzar.resume(conn)["eleve"]
+    except Exception:  # noqa: BLE001 (لا سنة جارية)
+        return 0
+
+
 def _compter(conn, sql: str, args=()) -> int | None:
     try:
         return conn.execute(sql, args).fetchone()[0]
@@ -324,6 +333,7 @@ def compteur(fenetre, page: str) -> str:
         "إعارة الوسائل التعليمية والتجهيزات": (_compter(
             conn, "SELECT COUNT(*) FROM emprunt_materiel WHERE date_retour IS NULL"), "معارة حالياً"),
         "أولياء الأمور": (_compter(conn, "SELECT COUNT(DISTINCT eleve_id) FROM tuteur"), "تلميذاً بوليّه"),
+        "الإنذار المبكر للهدر": (_inzar(conn), "في خطر مرتفع"),
         "الأندية والأنشطة": (_compter(conn, "SELECT COUNT(*) FROM club WHERE annee_id=?", (aid,)), "نادياً"),
     }.get(page, (None, ""))
     return f"{n} {unite}" if n else ""
@@ -358,7 +368,7 @@ class PageRahba(QWidget):
 
 
 # أيقونة كل صفحة في حبوب المسار (طلب المدير 2026-11-20: مظهر جذاب ومبتكر بدل الحبوب البسيطة)
-_MOTS_PICTOS = (("روابط", "ouvrir"), ("مفكرة", "calendrier"), ("برنامج العمل", "calendrier"), ("الزمن", "calendrier"),
+_MOTS_PICTOS = (("الإنذار", "rappel"), ("روابط", "ouvrir"), ("مفكرة", "calendrier"), ("برنامج العمل", "calendrier"), ("الزمن", "calendrier"),
                 ("الحراسة", "calendrier"), ("الرخص", "calendrier"), ("لوحة القيادة", "statistiques"),
                 ("إحصائيات", "statistiques"), ("الإحصائيات", "statistiques"), ("أداء", "statistiques"),
                 ("نتائج", "statistiques"), ("مؤشرات", "statistiques"), ("استثمار", "statistiques"),

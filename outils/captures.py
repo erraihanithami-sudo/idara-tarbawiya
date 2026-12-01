@@ -17,10 +17,13 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 from idara.app import creer_application  # noqa: E402
 
 
-def main(sortie: Path) -> None:
+def main(sortie: Path, sombre: bool = False) -> None:
     sortie.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp())
     os.environ["IDARA_CONFIG_DIR"] = str(tmp / "config")
+    if sombre:   # الوضع الداكن وحجم الخط الكبير (طلب المدير 2026-12-01): لقطات قليلة بأسماء تبدأ بـ S_
+        from idara.services import config as _cfg
+        _cfg.ecrire_config(mode_sombre=True, echelle_police=1.15)
     app = creer_application(["captures"])
     from idara.ui.assistant import AssistantPremierLancement
     from idara.ui.fenetre import FenetrePrincipale
@@ -31,7 +34,7 @@ def main(sortie: Path) -> None:
 
     def photo(w, nom):
         QApplication.processEvents()
-        w.grab().save(str(sortie / f"{nom}.png"))
+        w.grab().save(str(sortie / f"{'S_' if sombre else ''}{nom}.png"))
 
     photo(a, "01_assistant_etape1_vide")
     a.suivant()
@@ -81,6 +84,23 @@ def main(sortie: Path) -> None:
     photo(f, "12_import_niveaux")
     f.aller_a("لوحة القيادة")
     photo(f, "13_tableau_apres_import")
+    if sombre:
+        for page, nom in (("التلاميذ", "14_eleves_liste"), ("الموارد البشرية", "20_personnel_liste"),
+                          ("الإنذار المبكر للهدر", "93_inzar"), ("السبورة المرجعية", "88b_sabboura"),
+                          ("إعداد المؤسسة", "08_etablissement")):
+            f.aller_a(page)
+            photo(f, nom)
+        e = f.page_eleves
+        f.aller_a("التلاميذ")
+        e.recherche.setText("يوسف")
+        __import__("idara.ui.saisie", fromlist=["x"]).selectionner(e.resultats, 0)
+        e.ouvrir_fiche().resize(1300, 960)
+        photo(e.fiche, "15_eleve_fiche")
+        e.fiche.hide()
+        f.close()
+        app.quit()
+        print("captures:", sorted(p.name for p in sortie.glob("S_*.png")))
+        return
     # التلاميذ: البحث ثم البطاقة
     from datetime import date, timedelta
     from idara.services import bureautique
@@ -822,6 +842,37 @@ def main(sortie: Path) -> None:
             _v.resize(1300, 960)
             photo(_v, "90b_fiche_personnel")
             _v.hide()
+        # الإنذار المبكر للهدر وتتبع الحمل (طلب المدير 2026-12-01)
+        try:
+            from idara.services import comportement as _cp
+            from idara.services import grossesse as _gr
+            from idara.services import inzar as _iz
+            _ids = [r[0] for r in f.conn.execute(
+                "SELECT i.eleve_id FROM inscription i JOIN annee_scolaire a ON a.id=i.annee_id AND a.est_courante=1 "
+                "ORDER BY i.eleve_id LIMIT 3")]
+            _mois = __import__("idara.services.absences", fromlist=["x"]).mois_de_l_annee(f.conn)
+            for _k, _i in enumerate(_ids):
+                _iz.enregistrer_absence(f.conn, _i, _mois[1][0], 6 - _k * 2)
+            for _j in range(2):
+                _cp.enregistrer(f.conn, _cp.Observation(_ids[0], _d.today().isoformat(), "تأخر متكرر"))
+            f.aller_a("الإنذار المبكر للهدر")
+            photo(f, "93_inzar")
+            photo(f.page_inzar.ouvrir_absence(_ids[1]), "93b_inzar_absence")
+            f.page_inzar.fiche.hide()
+            _fem = f.conn.execute("SELECT id FROM personnel WHERE sexe='F' AND statut='actif' LIMIT 1").fetchone()
+            if _fem:
+                _gr.enregistrer(f.conn, _fem[0], (_d.today() + __import__("datetime").timedelta(days=21)).isoformat())
+                f.aller_a("الموارد البشرية")
+                _v = f.page_rh.ouvrir_vue(_fem[0])
+                _v.resize(1300, 960)
+                photo(_v, "93c_fiche_grossesse")
+                photo(f.page_rh.ouvrir_grossesse(), "93d_popup_grossesse")
+                f.page_rh.fiche_grossesse.hide()
+                _v.hide()
+        except Exception as _x:  # noqa: BLE001
+            import traceback
+            traceback.print_exc()
+            print("capture inzar:", repr(_x))
         from idara.services import logements as _lg
         _l = _lg.enregistrer_logement(f.conn, _lg.Logement("سكن الوحدة المركزية", "77/1", nature="صلب"))
         _c = _lg.enregistrer_concours(f.conn, _lg.Concours(_l, _d.today().isoformat(), "", "", rural=True))
@@ -850,4 +901,4 @@ def main(sortie: Path) -> None:
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1] if len(sys.argv) > 1 else "captures"))
+    main(Path(sys.argv[1] if len(sys.argv) > 1 else "captures"), "--sombre" in sys.argv)

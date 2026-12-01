@@ -682,8 +682,12 @@ class PagePersonnel(QWidget):
         self.v_b_depart.clicked.connect(self.dialogue_depart)
         self.v_b_copier = bouton_couleur("نسخ رقم التأجير", "#0891B2", "exporter")
         self.v_b_copier.clicked.connect(self.copier_ppr)
+        # تتبع الحمل (طلب المدير 2026-12-01): للموظفات فقط، ولا يُطبع
+        self.v_b_grossesse = bouton_couleur("تتبع الحمل", "#DB2777", "calendrier",
+                                            "تاريخ الولادة المرتقب لتهيئة الرخصة والتعويض (لا يُطبع)")
+        self.v_b_grossesse.clicked.connect(lambda: self.ouvrir_grossesse())
         for b in (self.v_b_modifier, self.v_b_conge, self.v_b_dossier, self.v_b_tarqiya, self.v_b_depart,
-                  self.v_b_copier):
+                  self.v_b_copier, self.v_b_grossesse):
             ha.addWidget(b)
         fv.addWidget(ba)
         fv.addStretch()
@@ -820,6 +824,78 @@ class PagePersonnel(QWidget):
                 carte_.corps.addWidget(lab)
             carte_.corps.addStretch()
         self.v_b_depart.setVisible(p.statut == "actif")
+        self.v_b_grossesse.setVisible(p.sexe == "F" and p.statut == "actif")
+        self.v_b_grossesse.setText("تتبع الحمل" + (" · جارٍ" if v.get("grossesse") else ""))
+
+    # ---------- تتبع الحمل ----------
+
+    def _construire_grossesse(self) -> None:
+        from PySide6.QtWidgets import QGridLayout, QPushButton
+
+        from idara.ui.formulaires import etiquette
+        from idara.ui.saisie import ChampDate
+        w = QWidget()
+        g = QGridLayout(w)
+        g.setHorizontalSpacing(16)
+        self.g_date = ChampDate()
+        self.g_remarques = QLineEdit()
+        self.g_remarques.setPlaceholderText("مثلاً: تعويض مقترح للقسم")
+        g.addWidget(etiquette("تاريخ الولادة المرتقب *", self.g_date), 0, 0)
+        g.addWidget(self.g_date, 1, 0)
+        g.addWidget(etiquette("ملاحظات", self.g_remarques), 0, 1)
+        g.addWidget(self.g_remarques, 1, 1)
+        l = QLabel("معطى خاص: يظهر في بطاقة الموظفة وفي «ماذا أفعل اليوم؟» قبل الموعد بثلاثين يوماً، ولا يُطبع "
+                   "في أي وثيقة. يُغلق التتبع تلقائياً عند تسجيل رخصة الولادة.")
+        l.setObjectName("etiquette")
+        l.setWordWrap(True)
+        g.addWidget(l, 2, 0, 1, 2)
+        self.msg_grossesse = QLabel()
+        self.msg_grossesse.setWordWrap(True)
+        self.msg_grossesse.hide()
+        g.addWidget(self.msg_grossesse, 3, 0, 1, 2)
+        h = QHBoxLayout()
+        b = QPushButton("حفظ")
+        b.setObjectName("principal")
+        b.clicked.connect(lambda: self.enregistrer_grossesse())
+        self.g_b_cloturer = QPushButton("إغلاق التتبع")
+        self.g_b_cloturer.clicked.connect(lambda: self.cloturer_grossesse())
+        h.addWidget(b)
+        h.addWidget(self.g_b_cloturer)
+        h.addStretch()
+        g.addLayout(h, 4, 0, 1, 2)
+        self.fiche_grossesse = FenetreFiche(self, "تتبع الحمل", "تاريخ الولادة المرتقب فقط.", w, 640)
+
+    def ouvrir_grossesse(self) -> "FenetreFiche | None":
+        from idara.services import grossesse as gr
+        if self.pid is None:
+            return None
+        if not hasattr(self, "fiche_grossesse"):
+            self._construire_grossesse()
+        s = gr.suivi(self.f.conn, self.pid)
+        self.g_date.definir(s.date_prevue if s else None)
+        self.g_remarques.setText(s.remarques if s else "")
+        self.g_b_cloturer.setVisible(s is not None)
+        self.msg_grossesse.hide()
+        self.fiche_grossesse.definir_titre("تتبع الحمل: " + self.v_nom.text())
+        self.fiche_grossesse.ouvrir()
+        return self.fiche_grossesse
+
+    def enregistrer_grossesse(self) -> bool:
+        from idara.services import grossesse as gr
+        try:
+            gr.enregistrer(self.f.conn, self.pid, self.g_date.iso() or "", self.g_remarques.text())
+        except (gr.ErreurGrossesse, ValueError) as x:
+            message(self.msg_grossesse, str(x), True)
+            return False
+        self.fiche_grossesse.hide()
+        self.afficher_vue()
+        return True
+
+    def cloturer_grossesse(self) -> None:
+        from idara.services import grossesse as gr
+        gr.cloturer(self.f.conn, self.pid)
+        self.fiche_grossesse.hide()
+        self.afficher_vue()
 
     def modifier_depuis_vue(self):
         self.vue.hide()

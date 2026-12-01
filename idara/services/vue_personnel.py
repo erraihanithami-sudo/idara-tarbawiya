@@ -33,6 +33,11 @@ def alertes(conn: sqlite3.Connection, p: rh.Personnel) -> list[tuple[str, str]]:
     m = rh.manquants_carriere(p)
     if m:
         res.append(("تواريخ المسار المهني (لتحديد الفائض): " + "، ".join(m) + ".", "info"))
+    if p.sexe == "F" and p.id:   # تتبع الحمل (طلب المدير 2026-12-01): للمدير فقط، لا يُطبع
+        from idara.services import grossesse as gr
+        g = gr.suivi(conn, p.id)
+        if g is not None:
+            res.append((gr.texte_alerte(g), "important" if g.jours() <= gr.DELAI_ALERTE else "info"))
     if not p.dossier_disponible:
         res.append(("الملف الإداري للموظف غير مؤشَّر عليه كمتوفر بالمؤسسة.", "info"))
     return res
@@ -46,5 +51,12 @@ def vue_ensemble(conn: sqlite3.Connection, pid: int) -> dict:
         "categorie": rh.libelle_categorie(p.categorie, p.sexe), "statut": STATUTS.get(p.statut, p.statut),
         "enseignement": ens, "alertes": alertes(conn, p),
         "conges": [dict(r) for r in cg.lister(conn, pid)], "documents": documents(conn, pid),
-        "anciennetes": rh.anciennetes(p),
+        "anciennetes": rh.anciennetes(p), "grossesse": _grossesse(conn, p),
     }
+
+
+def _grossesse(conn, p):
+    if p.sexe != "F":
+        return None
+    from idara.services import grossesse as gr
+    return gr.suivi(conn, p.id)

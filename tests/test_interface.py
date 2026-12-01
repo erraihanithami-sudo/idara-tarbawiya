@@ -156,6 +156,7 @@ def test_navigation_deroulante(app, config_tmp):
                                          "طلبات الموظفين والورقة الشخصية", "أعوان الحراسة والنظافة",
                                          "طلب ملف أستاذ وإرساله", "الترقية في الرتبة",
                                          "الترقية في الدرجة بالاختيار", "الامتحان المهني"]
+    assert ("الإنذار المبكر للهدر", "الإنذار المبكر للهدر المدرسي") in SECTIONS[1][1]   # 2026-12-01
     assert [l for _, l in SECTIONS[0][1]] == ["لوحة القيادة", "مفكرة المدير", "روابط المنصات المهمة", "شاشة العرض", "إحصائيات المؤسسة", "برنامج العمل السنوي والتذكيرات",
                                          "الأداء العام للمؤسسة", "تتبع الغياب", "مجالس المؤسسة",
                                          "السبورة المرجعية"]
@@ -3601,4 +3602,72 @@ def test_page_emprunts(app, config_tmp):
     assert p.t_rendus.isHidden()
     p.recherche.clear()
     assert p.supprimer(confirmer=False) and em.lister(f.conn) == []
+    f.close()
+
+
+def test_page_inzar_et_grossesse(app, config_tmp, monkeypatch):
+    """الإنذار المبكر للهدر، وتتبع حمل الأستاذات، وخيارات الوضع الداكن وحجم الخط (طلب المدير 2026-12-01)."""
+    from datetime import date, timedelta
+    from idara.services import bureautique
+    from idara.services import config as config_srv
+    from idara.services import inzar
+    from idara.services import personnel as rh
+    monkeypatch.setattr(bureautique, "ouvrir", lambda p: None)
+    f = _fenetre_avec_eleves(config_tmp)
+    f.aller_a("الإنذار المبكر للهدر")
+    p = f.page_inzar
+    assert f.page_courante() == "الإنذار المبكر للهدر"
+    assert p.t.rowCount() == 1 and p.chiffres["suivi"].text() == "1"   # 16 سنة في مستوى مقترح: تأخر دراسي
+    assert p.convoquer() is None and "حدد" in p.message.text()
+    assert p.generer() is None and "لا تلاميذ" in p.message.text()
+    fi = p.ouvrir_absence()
+    assert fi.isVisible() and p.a_mois.count() == 10
+    assert not p.enregistrer() and "اختر" in p.msg_fiche.text()
+    yo = f.conn.execute("SELECT id FROM eleve WHERE code_massar='X000000003'").fetchone()[0]
+    p.a_eleve.setCurrentIndex(p.a_eleve.findData(yo))
+    p.a_mois.setCurrentIndex(1)
+    p.a_jours.setValue(7)
+    assert p.enregistrer() and not fi.isVisible() and inzar.absences(f.conn, yo)[0][1] == 7
+    assert p.t.rowCount() == 2 and p.chiffres["moyen"].text() == "1" and p.chiffres["absences"].text() == "1"
+    assert p.t.item(0, 2).text() == "خطر متوسط" and "غياب 7 أيام" in p.t.item(0, 4).text()
+    p.ouvrir_absence(yo)
+    assert "المسجل هذه السنة" in p.a_deja.text() and p.a_jours.value() in (0, 7)
+    p.fiche.hide()
+    p.filtre.setCurrentIndex(p.filtre.findData("suivi"))
+    assert p.t.rowCount() == 1
+    p.filtre.setCurrentIndex(0)
+    p.t.setCurrentCell(0, 0)
+    assert p.eid == yo and p.generer() is not None
+    d = p.convoquer()
+    assert d is not None and d.isVisible()
+    d.close()
+    # تتبع الحمل
+    pid = rh.enregistrer(f.conn, rh.Personnel(nom_ar="التجريبية", prenom_ar="ليلى", sexe="F", categorie="enseignant"))
+    hid = rh.enregistrer(f.conn, rh.Personnel(nom_ar="التجريبي", prenom_ar="رشيد", sexe="M", categorie="enseignant"))
+    f.aller_a("الموارد البشرية")
+    r = f.page_rh
+    r.ouvrir_vue(hid)
+    assert r.v_b_grossesse.isHidden()
+    r.vue.hide()
+    r.ouvrir_vue(pid)
+    assert not r.v_b_grossesse.isHidden() and r.v_b_grossesse.text() == "تتبع الحمل"
+    fg = r.ouvrir_grossesse()
+    assert fg.isVisible() and r.g_b_cloturer.isHidden()
+    assert not r.enregistrer_grossesse() and r.msg_grossesse.text()
+    r.g_date.definir((date.today() + timedelta(days=15)).isoformat())
+    assert r.enregistrer_grossesse() and not fg.isVisible() and "جارٍ" in r.v_b_grossesse.text()
+    from PySide6.QtWidgets import QLabel
+    assert any("ولادة مرتقبة" in l.text() for l in r.v_alertes.findChildren(QLabel))
+    r.ouvrir_grossesse()
+    assert not r.g_b_cloturer.isHidden()
+    r.cloturer_grossesse()
+    assert r.v_b_grossesse.text() == "تتبع الحمل"
+    r.vue.hide()
+    # الوضع الداكن وحجم الخط: يُحفظان ويُطبَّقان عند إعادة التشغيل
+    f.aller_a("إعداد المؤسسة")
+    e = f.page_etab
+    e.choix_sombre.setChecked(True)
+    e.choix_echelle.setCurrentIndex(e.choix_echelle.findData(1.15))
+    e.appliquer_affichage(redemarrer=False)
+    assert config_srv.lire_config()["mode_sombre"] is True and config_srv.lire_config()["echelle_police"] == 1.15
     f.close()

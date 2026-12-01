@@ -117,6 +117,7 @@ def _supprimer_eleves(conn, eleves: list[int]) -> None:
                 f"DELETE FROM niveau_apprentissage WHERE eleve_id IN {e}",
                 f"DELETE FROM isa_eleve WHERE eleve_id IN {e}",
                 f"DELETE FROM observation_comportement WHERE eleve_id IN {e}",
+                f"DELETE FROM absence_eleve WHERE eleve_id IN {e}",
                 f"DELETE FROM mouvement WHERE eleve_id IN {e}",
                 f"DELETE FROM eleve_avant_massar WHERE eleve_id IN {e}",
                 f"DELETE FROM tuteur WHERE eleve_id IN {e}",
@@ -161,7 +162,8 @@ def _vider_personnel(conn) -> int:
     conges = _dans(_ids(conn, f"SELECT id FROM conge WHERE personnel_id IN {p}"))
     groupes = _dans(_ids(conn, f"SELECT id FROM soutien_groupe WHERE personnel_id IN {p}"))
     n = conn.execute(f"SELECT COUNT(*) FROM personnel WHERE id IN {p}").fetchone()[0]
-    for sql in (f"DELETE FROM reprise_travail WHERE personnel_id IN {p} OR conge_id IN {conges}",
+    for sql in (f"DELETE FROM suivi_grossesse WHERE personnel_id IN {p}",
+                f"DELETE FROM reprise_travail WHERE personnel_id IN {p} OR conge_id IN {conges}",
                 f"UPDATE courrier SET conge_id=NULL WHERE conge_id IN {conges}",
                 f"UPDATE document_genere SET conge_id=NULL WHERE conge_id IN {conges}",
                 f"UPDATE document_genere SET personnel_id=NULL WHERE personnel_id IN {p}",

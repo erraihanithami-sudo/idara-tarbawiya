@@ -31,16 +31,17 @@ def taches(conn: sqlite3.Connection, dossier: DossierDonnees | None = None, le: 
     a = annee_srv.annee_courante(conn)
     if a is None:
         return res
-    # 1) رخص انتهت دون محضر استئناف العمل
+    # 1) رخص انتهت دون محضر استئناف العمل (منذ بداية السنة الجارية؛ جدول الرخص لا عمود سنة فيه)
+    debut = f"{a['libelle'][:4]}-09-01"
     try:
         n = conn.execute(
-            "SELECT COUNT(*) FROM conge c WHERE c.date_fin < ? AND c.annee_id=? AND NOT EXISTS "
+            "SELECT COUNT(*) FROM conge c WHERE c.date_fin < ? AND c.date_fin >= ? AND NOT EXISTS "
             "(SELECT 1 FROM reprise_travail r WHERE r.conge_id=c.id) AND NOT EXISTS "
-            "(SELECT 1 FROM conge p WHERE p.prolongation_de=c.id)", (le.isoformat(), a["id"])).fetchone()[0]
+            "(SELECT 1 FROM conge p WHERE p.prolongation_de=c.id)", (le.isoformat(), debut)).fetchone()[0]
         if n:
             ajouter(f"{n} رخصة انتهت دون محضر استئناف العمل", "الرخص", 2)
-        n = conn.execute("SELECT COUNT(*) FROM conge WHERE date_fin BETWEEN ? AND ? AND annee_id=?",
-                         (le.isoformat(), (le + timedelta(days=2)).isoformat(), a["id"])).fetchone()[0]
+        n = conn.execute("SELECT COUNT(*) FROM conge WHERE date_fin BETWEEN ? AND ?",
+                         (le.isoformat(), (le + timedelta(days=2)).isoformat())).fetchone()[0]
         if n:
             ajouter(f"{n} رخصة تنتهي خلال يومين: هيئ محضر الاستئناف أو التمديد", "الرخص")
     except sqlite3.Error:
@@ -75,6 +76,21 @@ def taches(conn: sqlite3.Connection, dossier: DossierDonnees | None = None, le: 
             "WHERE i.annee_id=? AND i.statut IN ('inscrit','arrive') AND t.telephone IS NOT NULL", (a["id"],)).fetchone()[0]
         if tot and avec == 0:
             ajouter("معلومات أولياء الأمور غير مستوردة: استورد ملف الأولياء من مسار", "أولياء الأمور", 0)
+    except sqlite3.Error:
+        pass
+    # 4ب) الإنذار المبكر للهدر وتتبع الحمل (طلب المدير 2026-12-01)
+    try:
+        from idara.services import inzar
+        n = inzar.resume(conn)["eleve"]
+        if n:
+            ajouter(f"{n} تلميذ(ة) في خطر مرتفع للانقطاع: راجع الإنذار المبكر واستدع الأولياء",
+                    "الإنذار المبكر للهدر", 2)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from idara.services import grossesse as gr
+        for g in gr.proches(conn, le):
+            ajouter(f"{g.nom}: " + gr.texte_alerte(g, le), "الموظفون", 1)
     except sqlite3.Error:
         pass
     # 5) النسخة الاحتياطية

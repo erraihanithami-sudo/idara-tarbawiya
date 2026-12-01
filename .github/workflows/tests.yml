@@ -39,6 +39,10 @@ jobs:
         if: always()
         timeout-minutes: 15
         run: python outils/captures.py rapports/captures > rapports/captures.txt 2>&1 || cat rapports/captures.txt
+      - name: لقطات الوضع الداكن
+        if: always()
+        timeout-minutes: 10
+        run: python outils/captures.py rapports/captures --sombre > rapports/captures_sombre.txt 2>&1 || cat rapports/captures_sombre.txt
       - name: قياس البطء على مؤسسة كبيرة
         if: always()
         timeout-minutes: 15

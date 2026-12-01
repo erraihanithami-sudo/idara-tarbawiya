@@ -49,6 +49,7 @@ from idara.ui.page_inscriptions import PageInscriptions
 from idara.ui.page_absences import PageAbsences
 from idara.ui.page_soutien import PageSoutien
 from idara.ui.page_emprunts import PageEmprunts
+from idara.ui.page_inzar import PageInzar
 from idara.ui.page_inventaire import PageInventaire
 from idara.ui.page_structure import PageStructure
 from idara.ui.page_parents import PageParents
@@ -439,6 +440,27 @@ class PageEtablissement(QWidget):
         hb.addWidget(l)
         hb.addStretch()
         cv.addLayout(hb)
+        # الوضع الداكن وحجم الخط (طلب المدير 2026-12-01)
+        from PySide6.QtWidgets import QCheckBox
+
+        from idara.ui import affichage
+        sombre, echelle = affichage.lire_preferences(config_srv.lire_config())
+        hb = QHBoxLayout()
+        self.choix_sombre = QCheckBox("الوضع الداكن")
+        self.choix_sombre.setChecked(sombre)
+        self.choix_echelle = QComboBox()
+        for lib, e in affichage.ECHELLES.items():
+            self.choix_echelle.addItem(f"حجم الخط: {lib}", e)
+        self.choix_echelle.setCurrentIndex(max(0, next((i for i, e in enumerate(affichage.ECHELLES.values())
+                                                        if abs(e - echelle) < 1e-3), 1)))
+        self.b_affichage = QPushButton("تطبيق وإعادة التشغيل")
+        self.b_affichage.clicked.connect(lambda: self.appliquer_affichage())
+        self.l_affichage = QLabel("يُطبَّق الوضع الداكن وحجم الخط عند إعادة تشغيل البرنامج.")
+        self.l_affichage.setObjectName("etiquette")
+        for x in (self.choix_sombre, self.choix_echelle, self.b_affichage, self.l_affichage):
+            hb.addWidget(x)
+        hb.addStretch()
+        cv.addLayout(hb)
         v.addWidget(c)
         from idara.ui.vidage_ui import carte_parametres
         v.addWidget(carte_parametres(self.f, self.message))
@@ -462,6 +484,20 @@ class PageEtablissement(QWidget):
         v.addWidget(c)
         v.addStretch()
         self.charger()
+
+    def appliquer_affichage(self, redemarrer: bool = True) -> None:
+        config_srv.ecrire_config(mode_sombre=self.choix_sombre.isChecked(),
+                                 echelle_police=self.choix_echelle.currentData())
+        if not redemarrer:
+            return
+        import sys
+
+        from PySide6.QtCore import QProcess
+        from PySide6.QtWidgets import QApplication
+        args = sys.argv[1:] if getattr(sys, "frozen", False) else sys.argv
+        self.f.close()   # النسخة الاحتياطية وإغلاق القاعدة قبل فتح النسخة الجديدة
+        QProcess.startDetached(sys.executable, args)
+        QApplication.quit()
 
     def rafraichir(self) -> None:
         """عند فتح الصفحة: تُقرأ القيم المحفوظة (قد تكون صفحة أخرى غيّرتها، مثل وسط المؤسسة)."""
@@ -552,7 +588,10 @@ SECTIONS = [
                           ("السبورة المرجعية", "السبورة المرجعية")]),
     ("التلاميذ", [("التلاميذ", "وثائق التلاميذ"), ("بطاقة التلميذ", "بطاقة التلميذ: تتبع المسار"),
                   ("حركية التلاميذ", "حركية التلاميذ"),
-                  ("تتبع السلوك", "تتبع سلوكات التلاميذ"), ("أولياء الأمور", "معلومات أولياء الأمور"),
+                  ("تتبع السلوك", "تتبع سلوكات التلاميذ"),
+                  # طلب المدير 2026-12-01: الإنذار المبكر للهدر (فكرة من Le Gestionnaire 1.9.8)
+                  ("الإنذار المبكر للهدر", "الإنذار المبكر للهدر المدرسي"),
+                  ("أولياء الأمور", "معلومات أولياء الأمور"),
                   ("النقل المدرسي", "النقل المدرسي"), ("الصحة والسلامة", "الصحة والسلامة المدرسية"),
                   ("التلاميذ القدامى", "التلاميذ القدامى (ما قبل مسار)"), ("الاستيراد من مسار", "الاستيراد من مسار")]),
     ("الموارد البشرية", [("الموارد البشرية", "معلومات الأطر"), ("تدبير الفائض", "تدبير الفائض"),
@@ -745,6 +784,7 @@ MOTS_CLES = {"ملفات الأساتذة": "طلب إرسال ملف إداري
              "تسليم المهام": "محضر تسليم المهام المدير الجديد السابق مفاتيح أختام بنايات",
              "الجرد": "جرد ممتلكات تجهيزات سجل الجرد فاتورة محو",
              "إعارة الوسائل التعليمية والتجهيزات": "إعارة استعارة إرجاع وسائل تعليمية تجهيزات سجل الإعارة",
+             "الإنذار المبكر للهدر": "هدر انقطاع إنذار مبكر غياب تلميذ مكرر تأخر دراسي مهددون",
              "السكنيات": "سكن سكنية مسكن إداري وظيفي تباري إسناد نقط مذكرة 40 معاينة إفراغ",
              "البنية المادية": "حجرات مباني ملاعب مراحيض مرافق صحية بنايات إعاقة",
              "أولياء الأمور": "ولي الأب الأم هاتف وصاية آباء",
@@ -870,7 +910,7 @@ class FenetrePrincipale(QMainWindow):
             "page_inscriptions": lambda: PageInscriptions(self), "page_absences": lambda: PageAbsences(self),
             "page_soutien": lambda: PageSoutien(self), "page_projet": lambda: PageProjet(self),
             "page_pv_rh": lambda: PagePvRh(self), "page_passation": lambda: PagePassation(self),
-            "page_inventaire": lambda: PageInventaire(self), "page_emprunts": lambda: PageEmprunts(self), "page_structure": lambda: PageStructure(self),
+            "page_inventaire": lambda: PageInventaire(self), "page_emprunts": lambda: PageEmprunts(self), "page_inzar": lambda: PageInzar(self), "page_structure": lambda: PageStructure(self),
             "page_parents": lambda: PageParents(self), "page_sabboura": lambda: PageSabboura(self),
             "page_asso_legal": lambda: PageAssoLegal(self), "page_garde": lambda: PageGarde(self),
             "page_transport": lambda: PageTransport(self), "page_emplois": lambda: PageEmplois(self),
@@ -924,7 +964,7 @@ class FenetrePrincipale(QMainWindow):
             "التسجيلات": "page_inscriptions", "تتبع الغياب": "page_absences", "الدعم التربوي": "page_soutien",
             "مشروع المؤسسة": "page_projet", "محاضر الموارد البشرية": "page_pv_rh",
             "تسليم المهام": "page_passation", "الجرد": "page_inventaire",
-            "إعارة الوسائل التعليمية والتجهيزات": "page_emprunts", "البنية المادية": "page_structure",
+            "إعارة الوسائل التعليمية والتجهيزات": "page_emprunts", "الإنذار المبكر للهدر": "page_inzar", "البنية المادية": "page_structure",
             "أولياء الأمور": "page_parents", "السبورة المرجعية": "page_sabboura",
             "الوثائق القانونية للجمعيات": "page_asso_legal", "جدول الحراسة": "page_garde",
             "النقل المدرسي": "page_transport", "استعمالات الزمن": "page_emplois"}

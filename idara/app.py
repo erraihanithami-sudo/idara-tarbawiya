@@ -63,6 +63,8 @@ def creer_application(argv=None) -> QApplication:
     if ico.exists():
         from PySide6.QtGui import QIcon
         app.setWindowIcon(QIcon(str(ico)))
+    from idara.ui import affichage   # الوضع الداكن وحجم الخط (طلب المدير 2026-12-01)
+    affichage.installer(app, *affichage.lire_preferences(cfg))
     theme.appliquer(cfg.get("theme", theme.THEME_DEFAUT))   # المظهر المختار
     app.setFont(theme.charger_police())   # بعد المظهر: لكل مظهر خطه
     app.setStyleSheet(theme.appliquer(theme.THEME_ACTUEL))   # بعد تحميل الخطوط (خط العناوين)

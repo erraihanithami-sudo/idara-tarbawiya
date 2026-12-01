@@ -81,6 +81,11 @@ def alertes(conn: sqlite3.Connection, eleve_id: int, obs: list[dict] | None = No
     obs = observations(conn, eleve_id) if obs is None else obs
     if len(obs) >= 3:
         res.append((f"{len(obs)} ملاحظات سلوكية هذه السنة: تستحق المتابعة.", "important"))
+    from idara.services import inzar   # الإنذار المبكر للهدر (طلب المدير 2026-12-01)
+    x = inzar.signaux_eleve(conn, eleve_id)
+    if x is not None and x.niveau != "suivi":
+        res.append((f"الإنذار المبكر: {inzar.NIVEAUX_RISQUE[x.niveau]} للانقطاع ("
+                    + "؛ ".join(s.texte for s in x.signaux) + ").", "important"))
     return res
 
 
