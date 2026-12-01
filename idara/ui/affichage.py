@@ -55,9 +55,9 @@ def fond_sombre(h: str) -> str:
     hh, l, s = colorsys.rgb_to_hls(r, g, b)
     if s > 0.5 and lum < 0.8:   # لون صريح (ذهبي الشارات): يبقى هوية للبرنامج
         return h
-    if s < 0.08:   # رمادي أو أبيض: كحلي البرنامج
+    if s < 0.08 or l > 0.9:   # أبيض أو عاجي أو رمادي: كحلي البرنامج (لا زيتوني)
         hh, s = 0.6, 0.35
-    return _hex(*colorsys.hls_to_rgb(hh, 0.11 + (1 - l) * 0.9, min(s, 0.45)))
+    return _hex(*colorsys.hls_to_rgb(hh, 0.11 + (1 - l) * 0.6, min(s, 0.3)))
 
 
 def texte_clair(h: str) -> str:

@@ -23,7 +23,7 @@ def test_inzar(base, dossier):  # noqa: F811
     _confirmer(base, "X000000005", "4AP")
     x = inzar.signaux_eleve(base, adam)
     assert x is not None and [s.cle for s in x.signaux] == ["retard"] and x.niveau == "suivi"
-    assert "السن النظامي لمستواه 9" in x.signaux[0].texte
+    assert "16 سنة، والسن النظامي لمستواه 9 سنوات" in x.signaux[0].texte
     # الغياب (نقطتان) والسلوك: خطر مرتفع
     yo = _id(base, "X000000003")
     with pytest.raises(inzar.ErreurInzar):

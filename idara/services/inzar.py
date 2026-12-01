@@ -100,6 +100,10 @@ def _jours(v: float) -> str:
     return f"{v:g} " + ("يوم" if v == 1 else "يومان" if v == 2 else "أيام" if 3 <= v <= 10 else "يوماً")
 
 
+def _ans(n: int) -> str:
+    return f"{n} " + ("سنوات" if 3 <= n <= 10 else "سنة")
+
+
 # ---------- الحساب ----------
 
 def _age_31dec(naissance: str | None, annee_debut: int) -> int | None:
@@ -150,8 +154,8 @@ def analyser(conn: sqlite3.Connection) -> list[EleveARisque]:
         if age is not None and e["niveau"] in AGE_NORMAL:
             ecart = age - AGE_NORMAL[e["niveau"]]
             if ecart >= SEUIL_RETARD:
-                x.signaux.append(Signal("retard", f"تأخر دراسي: {age} سنة، والسن النظامي لمستواه "
-                                                  f"{AGE_NORMAL[e['niveau']]}"))
+                x.signaux.append(Signal("retard", f"تأخر دراسي: {_ans(age)}، والسن النظامي لمستواه "
+                                                  f"{_ans(AGE_NORMAL[e['niveau']])}"))
         if e["id"] in redoub:
             x.signaux.append(Signal("redoublement", "مكرر(ة) لمستواه هذه السنة"))
         n = obs.get(e["id"], 0)
