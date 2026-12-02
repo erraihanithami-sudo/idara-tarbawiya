@@ -181,7 +181,7 @@ def test_isa_acquis_examens_honneur(base):  # noqa: F811
     isa.enregistrer(base, "2026/2027", "1APG-1", "ar", 1, 4, 4, 2)
     isa.enregistrer(base, "2026/2027", "1APG-1", "ar", 2, 6, 3, 1)
     a = ec.diapositive(base, "acquis")
-    assert a["phase"] == "المرحلة 2" and a["items"][0]["valeurs"] == [60.0, 30.0, 10.0]
+    assert a["phase"] == "المرحلة 2" and a["items"][0]["valeurs"] == [60.0, 30.0, 10.0, 0.0]
     i = ec.diapositive(base, "isa")
     assert i["phases"] == ["المرحلة 1", "المرحلة 2"] and len(i["items"][0]["valeurs"]) == 2
     assert i["items"][0]["valeurs"][1] > i["items"][0]["valeurs"][0]

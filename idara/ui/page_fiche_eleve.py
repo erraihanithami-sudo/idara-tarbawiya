@@ -136,7 +136,7 @@ class PageFicheEleve(QWidget):
         be.setObjectName("principal")
         be.clicked.connect(lambda: self.enregistrer())
         ve.addWidget(be, 0, Qt.AlignLeft)
-        self.fiche_etapes = en_fenetre(self, w_e, "مستوى التحكم حسب الروائز والمراحل", "اكتب A أو B أو C.", 900,
+        self.fiche_etapes = en_fenetre(self, w_e, "مستوى التحكم حسب الروائز والمراحل", "اكتب A (متحكم) أو B (تحكم نسبي) أو C (تحكم أدنى) أو D (غير متحكم).", 900,
                                        ("enregistrer",))
         h = QHBoxLayout()
         b = bouton_couleur("إدخال مستويات التحكم", "#1565C0", "modifier")

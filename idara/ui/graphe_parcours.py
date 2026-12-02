@@ -1,4 +1,4 @@
-"""مبيانا بطاقة التلميذ: سلم TaRL (الرائز القبلي والبعدي والمستوى المتوقع لكل مادة)، وتطور مستوى التحكم A/B/C
+"""مبيانا بطاقة التلميذ: سلم TaRL (الرائز القبلي والبعدي والمستوى المتوقع لكل مادة)، وتطور مستوى التحكم A/B/C/D
 عبر الروائز والمراحل. يُرسمان على الشاشة، ويُصدَّران صوراً لوثيقة البطاقة."""
 
 from __future__ import annotations
@@ -78,7 +78,7 @@ def peindre_tarl(p: QPainter, r: QRectF, parcours: dict) -> None:
 
 
 def peindre_etapes(p: QPainter, r: QRectF, parcours: dict) -> None:
-    """خط لكل مادة: مستوى التحكم (C ضعيف، B مقنع، A تام) من الرائز القبلي إلى آخر مرحلة."""
+    """خط لكل مادة: مستوى التحكم (D غير متحكم، C أدنى، B نسبي، A متحكم) من الرائز القبلي إلى آخر مرحلة."""
     p.save()
     p.setRenderHint(QPainter.Antialiasing)
     p.setLayoutDirection(Qt.RightToLeft)
@@ -89,8 +89,8 @@ def peindre_etapes(p: QPainter, r: QRectF, parcours: dict) -> None:
     phases = sorted({ph for v in e.values() for ph in v}) or [-1, 0, 1]
     gauche = r.left() + 16 * u
     zone = QRectF(gauche, r.top() + 14 * u, r.right() - 4 * u - gauche, r.height() - 32 * u)
-    for k, (lettre, lib) in enumerate((("C", "ضعيف"), ("B", "مقنع"), ("A", "تام"))):
-        y = zone.bottom() - zone.height() * k / 2
+    for k, (lettre, lib) in enumerate((("D", "غير متحكم"), ("C", "أدنى"), ("B", "نسبي"), ("A", "متحكم"))):
+        y = zone.bottom() - zone.height() * k / 3
         p.setPen(QPen(QColor(GRILLE), max(1, u * 0.25)))
         p.drawLine(QPointF(zone.left(), y), QPointF(zone.right(), y))
         _texte(p, QRectF(r.left(), y - 3.5 * u, 15 * u, 7 * u), f"{lettre} {lib}", 3.4 * u, GRIS)
@@ -107,7 +107,7 @@ def peindre_etapes(p: QPainter, r: QRectF, parcours: dict) -> None:
             continue
         c = QColor(COULEURS[m])
         decal = (k - 1) * 0.8 * u                   # تفادي تطابق الخطوط
-        xy = [QPointF(x_de(i), zone.bottom() - zone.height() * (fe.VALEUR[n] - 1) / 2 + decal) for i, n in pts]
+        xy = [QPointF(x_de(i), zone.bottom() - zone.height() * fe.VALEUR[n] / 3 + decal) for i, n in pts]
         p.setPen(QPen(c, max(2, 0.8 * u)))
         for a, b in zip(xy, xy[1:]):
             p.drawLine(a, b)

@@ -37,15 +37,15 @@ def test_parcours_et_carte(base, dossier, tmp_path):  # noqa: F811
     assert any(o.startswith("اللغة الفرنسية: دون المستوى المتوقع «Mot simple» بـ1") for o in obs)
     assert fe.a_besoin_soutien(p)
     # مستويات المراحل: إدخال يدوي
-    with pytest.raises(fe.ErreurFiche, match="A أو B أو C"):
-        fe.enregistrer_etape(base, eid, p["annee"], 1, "ar", "D")
+    with pytest.raises(fe.ErreurFiche, match="A أو B أو C أو D"):
+        fe.enregistrer_etape(base, eid, p["annee"], 1, "ar", "E")
     for ph, n in ((-1, "C"), (0, "B"), (1, "B"), (2, "A")):
         fe.enregistrer_etape(base, eid, p["annee"], ph, "ar", n)
     fe.enregistrer_etape(base, eid, p["annee"], 1, "ma", "c")
     fe.enregistrer_etape(base, eid, p["annee"], 1, "ma", "")   # فارغ: يُحذف
     p = fe.parcours(base, eid)
     assert p["etapes"] == {"ar": {-1: "C", 0: "B", 1: "B", 2: "A"}}
-    assert "اللغة العربية: تحكم تام في المرحلة 2." in fe.observations(p)
+    assert "اللغة العربية: متحكم في المرحلة 2." in fe.observations(p)
     # الوثيقة: الجدولان والملاحظات، والمبيانان إن مُرِّرا
     png = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00"
            b"\x00\x00\x0cIDATx\x9cc\xf8\xff\xff?\x00\x05\xfe\x02\xfe\xa7\x35\x81\x84\x00\x00\x00\x00IEND\xaeB`\x82")

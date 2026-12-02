@@ -635,7 +635,8 @@ def _peindre(p: QPainter, r: QRectF, d: dict, ident: dict, le: datetime | None =
             _matrice(p, zone, u, items, d.get("ages", []))
         elif cle == "acquis":
             _barres(p, zone, u, [(i["libelle"], i["valeurs"]) for i in items],
-                    [("%تحكم تام", VERT), ("%تحكم مقنع", ORANGE), ("%تحكم ضعيف", ROUGE)])
+                    [("%متحكم", VERT), ("%تحكم نسبي", "#E9C44A"), ("%تحكم أدنى", ORANGE),
+                     ("%غير متحكم", ROUGE)])
             if d.get("phase"):
                 texte(p, QRectF(zone.left(), zone.top() - 70 * u, 700 * u, 50 * u), d["phase"], 30 * u, DORE_CLAIR,
                       True, Qt.AlignLeft | Qt.AlignVCenter)

@@ -1682,17 +1682,20 @@ def test_page_riyada_isa2_calcule(app, config_tmp, monkeypatch, tmp_path):
     assert m == "ar"
     fic = _fichier(tmp_path / "post.xlsx", cl, [("A", "A", "B"), ("B", "C", "B"), ("C", "A", "B")])
     assert p.importer_resultats([fic]) and "3 تلميذاً" in p.message.text()
-    assert p.comptes.item(0, 6).text() == "لا يُحتسب"   # الرائز البعدي: توزيع دون ISA2 (توجيه المدير)
+    assert p.comptes.item(0, 7).text() == "لا يُحتسب"   # الرائز البعدي: توزيع دون ISA2 (توجيه المدير)
     p.phase_r.setCurrentIndex(p.phase_r.findData(1))
     assert p.importer_resultats([fic])
-    assert p.comptes.item(0, 7).text() == f"{isa_srv.Calcul(1, 1, 1).isa:.2f}%" and "إلى" in p.comptes.item(0, 8).text() \
-        and "OB" in p.comptes.item(0, 8).toolTip()
+    assert p.comptes.horizontalHeaderItem(5).text() == "D غير متحكم"   # أربع فئات (2026-12-02)
+    assert p.comptes.item(0, 8).text() == f"{isa_srv.Calcul(1, 1, 1).isa:.2f}%" and "إلى" in p.comptes.item(0, 9).text() \
+        and "OB" in p.comptes.item(0, 9).toolTip()
     p.phase_r.setCurrentIndex(p.phase_r.findData(-1))   # الرائز القبلي يدوياً
     p.comptes.item(0, 2).setText("0")
     p.comptes.item(0, 3).setText("1")
     p.comptes.item(0, 4).setText("2")
+    p.comptes.item(0, 5).setText("1")
     assert p.enregistrer_comptes()
-    assert isa_srv.resultats(f.conn, "2026/2027")[cl]["ar"][-1].total == 3
+    assert isa_srv.resultats(f.conn, "2026/2027")[cl]["ar"][-1].total == 4
+    assert isa_srv.resultats(f.conn, "2026/2027")[cl]["ar"][-1].d == 1
     p.comptes.item(0, 2).setText("x")
     assert not p.enregistrer_comptes() and "أرقاماً" in p.message.text()
     assert p.rapport_isa() and len(ouverts) == 1

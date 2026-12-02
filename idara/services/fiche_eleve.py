@@ -3,7 +3,7 @@
 
 المصادر:
 - رائزا الموضعة (TaRL): مستوى التلميذ على سلم كل مادة (niveau_apprentissage)، والمستوى المتوقع لمستواه الدراسي.
-- مستويات التحكم A/B/C لكل رائز ومرحلة (isa_eleve): من ملف النتائج المستورد في «مؤسسات الريادة»، أو بإدخال المدير
+- مستويات التحكم A/B/C/D لكل رائز ومرحلة (isa_eleve): من ملف النتائج المستورد في «مؤسسات الريادة»، أو بإدخال المدير
   في البطاقة نفسها.
 المبيانات ترسمها الواجهة (Qt) وتمرَّر صوراً إلى الوثيقة، كما في السبورة المرجعية.
 """
@@ -23,8 +23,8 @@ from idara.services import textes as tx
 
 MATIERES = {"ar": "اللغة العربية", "fr": "اللغة الفرنسية", "ma": "الرياضيات"}
 PHASES = list(range(-1, 7))
-NIVEAUX = {"A": "تحكم تام", "B": "تحكم مقنع", "C": "تحكم ضعيف"}
-VALEUR = {"A": 3, "B": 2, "C": 1}
+NIVEAUX = {"A": "متحكم", "B": "تحكم نسبي", "C": "تحكم أدنى", "D": "غير متحكم"}   # أربع فئات (2026-12-02)
+VALEUR = {"A": 3, "B": 2, "C": 1, "D": 0}
 
 
 class ErreurFiche(ValueError):
@@ -188,12 +188,12 @@ def valeur_dossier(cle: str, v) -> str:
 
 def enregistrer_etape(conn: sqlite3.Connection, eleve_id: int, annee: str, phase: int, matiere: str,
                       niveau: str | None) -> None:
-    """مستوى التحكم A/B/C لتلميذ في مادة ورائز أو مرحلة (فارغ: يُحذف)."""
+    """مستوى التحكم A/B/C/D لتلميذ في مادة ورائز أو مرحلة (فارغ: يُحذف)."""
     if matiere not in MATIERES or phase not in range(-1, 9):
         raise ErreurFiche("مادة أو مرحلة غير صحيحة.")
     niveau = (niveau or "").strip().upper()[:1]
     if niveau and niveau not in VALEUR:
-        raise ErreurFiche("المستوى: A أو B أو C.")
+        raise ErreurFiche("المستوى: A أو B أو C أو D.")
     idt = identite(conn, eleve_id)
     code = idt["code_massar"] or f"#{eleve_id}"
     aid = ev._annee_id(conn, annee)
@@ -237,12 +237,12 @@ def observations(p: dict) -> list[str]:
 
 
 def a_besoin_soutien(p: dict) -> bool:
-    """دون المستوى المتوقع في آخر رائز، أو تحكم ضعيف في آخر مرحلة."""
+    """دون المستوى المتوقع في آخر رائز، أو تحكم أدنى أو غير متحكم في آخر مرحلة."""
     for t in p["tarl"].values():
         r = t["rang_post"] if t["post"] else t["rang_pre"]
         if r is not None and t["rang_attendu"] is not None and r < t["rang_attendu"]:
             return True
-    return any(ph[max(k for k in ph if k >= 1)] == "C" for ph in p["etapes"].values() if any(k >= 1 for k in ph))
+    return any(ph[max(k for k in ph if k >= 1)]  in ("C", "D") for ph in p["etapes"].values() if any(k >= 1 for k in ph))
 
 
 # ====================== الوثيقة ======================

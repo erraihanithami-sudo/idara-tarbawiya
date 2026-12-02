@@ -14,6 +14,11 @@ def test_formule_et_objectif():
     assert k.isa == round(0.8 * (3 * .5 + 2 * .3 + .2) / 3 * 100, 2) == 61.33
     assert isa.Calcul(0, 0, 0).isa is None
     assert isa.Calcul(5, 0, 0).isa == 80.0 and isa.Calcul(0, 0, 5).isa == 26.67
+    # أربع فئات (2026-12-02): D وزنها 0 لكنها تدخل في المجموع، فتخفض المؤشر
+    k = isa.Calcul(4, 3, 2, 1)       # A 40%، B 30%، C 20%، D 10%
+    assert k.total == 10 and k.pct(k.d) == 10.0
+    assert k.isa == round(0.8 * (3 * .4 + 2 * .3 + .2) / 3 * 100, 2) == 53.33
+    assert isa.Calcul(0, 0, 0, 5).isa == 0.0
     o = isa.objectif(25.0)
     assert (o["min"], o["max"], o["objectif"]) == (15, 20, "ISA2+20% ≤ OB ≤ 50%") and o["cible_min"] == 45.0
     assert isa.objectif(30.0)["min"] == 15 and isa.objectif(30.01)["min"] == 10
@@ -23,8 +28,13 @@ def test_formule_et_objectif():
 
 
 def test_niveaux_lus():
-    assert [isa.niveau(v) for v in ("A", " b ", "ج", "تحكم تام", "تحكم مقنع", "تحكم ضعيف", 80, 60, 30, "45,5", 0.9)] \
-        == ["A", "B", "C", "A", "B", "C", "A", "B", "C", "C", "A"]
+    # الحروف والتسميات، والمعدل من 10: 8–10 A، 6–8 B، 4–6 C، أقل من 4 D (والنقطة من 100 تُقسم على 10)
+    assert [isa.niveau(v) for v in ("A", " b ", "ج", "D", "د", "متحكم", "تحكم نسبي", "تحكم أدنى", "غير متحكم",
+                                    "تحكم تام", "تحكم ضعيف")] \
+        == ["A", "B", "C", "D", "D", "A", "B", "C", "D", "A", "C"]
+    assert [isa.niveau(v) for v in (10, 8, 7.99, 6, 5.5, 4, 3.9, 0, "6,5", 85, 45)] \
+        == ["A", "A", "B", "B", "C", "C", "D", "D", "B", "A", "C"]
+    assert isa.niveau(120) is None
     assert isa.niveau("؟؟") is None and isa.niveau(None) is None
 
 
@@ -50,7 +60,7 @@ def test_import_calcul_rapport(base, dossier, tmp_path):  # noqa: F811
     assert r.eleves == 4 and r.lignes == 3 and any("غير مفهومة" in a for a in r.alertes)
     d = isa.resultats(base, "2026/2027")[cl]
     assert (d["ar"][0].a, d["ar"][0].b, d["ar"][0].c) == (2, 1, 1)
-    assert (d["ma"][0].a, d["ma"][0].b, d["ma"][0].c) == (1, 1, 1)
+    assert (d["ma"][0].a, d["ma"][0].b, d["ma"][0].c, d["ma"][0].d) == (1, 0, 1, 1)   # 90، 55، 20 من 100
     # توجيهات 2026-11-15: لا ISA2 للرائز البعدي ولا القبلي؛ المراحل وحدها تُكتب في جدول المراحل
     from idara.services import riyada as ry
     assert cl not in ry.isa(base, "2026/2027") and isa.indicateur(0, d["ar"][0]) is None
@@ -70,7 +80,7 @@ def test_import_calcul_rapport(base, dossier, tmp_path):  # noqa: F811
     t = texte(isa.generer_rapport(base, dossier, "2026/2027"))
     assert "مؤشر التحكم في التعلمات ISA2" in t and "الرائز القبلي" in t and "ISA0" not in t and "تحديد الهدف" in t
     assert "لا يُحتسب" in t and "المرحلة 1 (ISA2)" in t
-    assert "OB ≥ 75%" in t and "+" in t
+    assert "OB ≥ 75%" in t and "+" in t and "D غير متحكم" in t and "تدخل عاجل" in t
 
 
 def test_rapport_sans_donnees(base, dossier):  # noqa: F811

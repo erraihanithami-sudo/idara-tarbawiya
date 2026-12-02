@@ -1,7 +1,8 @@
 """حساب مؤشر التحكم في التعلمات ISA2 من نتائج الروائز (المدرسة الرائدة)، حسب الصيغة التي زوّد بها المدير
-(2026-11-12):
+(2026-11-12)، بأربع فئات (2026-12-02):
 
-    مستويات التحكم في الكفايات: A تحكم تام، B تحكم مقنع، C تحكم ضعيف (نسب التلاميذ في كل مستوى).
+    A متحكم (معدل 8–10، الوزن 3)، B تحكم نسبي (6–8، الوزن 2)، C تحكم أدنى (4–6، الوزن 1)،
+    D غير متحكم (أقل من 4، الوزن 0، تدخل عاجل). النسب من مجموع التلاميذ بما فيهم فئة D.
     Ind  = [(3×A + 2×B + 1×C) / 3] × 100
     ISA2 = α × Ind  ؛  α = 0,8
 
@@ -12,10 +13,10 @@
     ISA2 ≥ 70%        : 5 نقط، والهدف OB ≥ 75%
 
 توجيهات المدير 2026-11-15: مؤشر ISA2 يُحتسب للمراحل فقط، لا للرائز القبلي ولا للرائز البعدي. نتائج الرائزين
-تبقى (توزيع A/B/C) وتظهر في التقارير وبطاقة التلميذ، دون مؤشر.
+تبقى (توزيع A/B/C/D) وتظهر في التقارير وبطاقة التلميذ، دون مؤشر.
 
 تُستورد نتائج كل مرحلة من ملف Excel (تصدير مسار أو ملف المؤسسة): سطر لكل تلميذ، وعمود لكل مادة فيه مستوى
-التحكم (A/B/C، أو «تحكم تام/مقنع/ضعيف»، أو نقطة مئوية تُحوَّل حسب SEUILS). ويمكن أيضاً إدخال الأعداد يدوياً.
+التحكم (A/B/C/D، أو تسمية الفئة، أو المعدل من 10 يُحوَّل حسب SEUILS). ويمكن أيضاً إدخال الأعداد يدوياً.
 نسب المراحل المحسوبة تُكتب كذلك في جدول ISA2 حسب المراحل (isa_phase) لتستعملها المراسلات
 والتقارير الموجودة.
 """
@@ -37,10 +38,13 @@ from idara.services.massar import MOTIF_CODE, normaliser
 
 ALPHA = 0.8
 MATIERES = {"ar": "العربية", "fr": "الفرنسية", "ma": "الرياضيات"}
-NIVEAUX = {"A": "تحكم تام", "B": "تحكم مقنع", "C": "تحكم ضعيف"}
+NIVEAUX = {"A": "متحكم", "B": "تحكم نسبي", "C": "تحكم أدنى", "D": "غير متحكم"}
+LETTRES = "ABCD"
+POIDS = {"A": 3, "B": 2, "C": 1, "D": 0}
 PHASES = [-1, 0, 1, 2, 3, 4, 5, 6]
-# النقطة المئوية ← المستوى، إن كتب الملف نقطاً بدل المستويات (قابل للتعديل بعد الاطلاع على ملف مسار)
-SEUILS = ((75.0, "A"), (50.0, "B"), (0.0, "C"))
+# المعدل من 10 ← الفئة (2026-12-02): 8–10 متحكم، 6–8 تحكم نسبي، 4–6 تحكم أدنى، أقل من 4 غير متحكم.
+# النقطة المئوية (أكبر من 10) تُقسم على 10.
+SEUILS = ((8.0, "A"), (6.0, "B"), (4.0, "C"), (0.0, "D"))
 # جدول تحديد الهدف: (الحد الأعلى للفئة، التطور الأدنى، التطور الأقصى، الهدف الأدنى، الهدف الأعلى، النص)
 CATEGORIES = (
     (30.0, 15, 20, None, 50.0, "ISA2 ≤ 30%", "ISA2+20% ≤ OB ≤ 50%"),
@@ -84,10 +88,11 @@ class Calcul:
     a: int
     b: int
     c: int
+    d: int = 0
 
     @property
     def total(self) -> int:
-        return self.a + self.b + self.c
+        return self.a + self.b + self.c + self.d
 
     def pct(self, n: int) -> float:
         return round(100.0 * n / self.total, 2) if self.total else 0.0
@@ -130,28 +135,28 @@ def _aid(conn, annee: str) -> int:
 
 
 def enregistrer(conn: sqlite3.Connection, annee: str, classe: str, matiere: str, phase: int,
-                a: int, b: int, c: int, source: str = "إدخال يدوي") -> Calcul:
+                a: int, b: int, c: int, d: int = 0, source: str = "إدخال يدوي") -> Calcul:
     """يحفظ أعداد مستويات التحكم، ويكتب ISA2 المحسوب في جدول المراحل (للمراحل وحدها)."""
     if matiere not in MATIERES:
         raise ErreurIsa(f"مادة غير معروفة: {matiere}")
     if phase not in range(-1, 9):
         raise ErreurIsa("مرحلة غير صحيحة.")
     try:
-        a, b, c = (int(x or 0) for x in (a, b, c))
+        a, b, c, d = (int(x or 0) for x in (a, b, c, d))
     except (TypeError, ValueError):
         raise ErreurIsa(f"{classe}: الأعداد يجب أن تكون أرقاماً صحيحة.") from None
-    if min(a, b, c) < 0:
+    if min(a, b, c, d) < 0:
         raise ErreurIsa(f"{classe}: عدد سالب.")
-    aid, calc = _aid(conn, annee), Calcul(a, b, c)
+    aid, calc = _aid(conn, annee), Calcul(a, b, c, d)
     with conn:
         if not calc.total:
             conn.execute("DELETE FROM isa_resultat WHERE annee_id=? AND classe=? AND phase=? AND matiere=?",
                          (aid, classe, phase, matiere))
         else:
-            conn.execute("INSERT INTO isa_resultat(annee_id, classe, phase, matiere, nb_a, nb_b, nb_c, source) "
-                         "VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(annee_id, classe, phase, matiere) DO UPDATE SET "
-                         "nb_a=excluded.nb_a, nb_b=excluded.nb_b, nb_c=excluded.nb_c, source=excluded.source",
-                         (aid, classe, phase, matiere, a, b, c, source))
+            conn.execute("INSERT INTO isa_resultat(annee_id, classe, phase, matiere, nb_a, nb_b, nb_c, nb_d, source) "
+                         "VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(annee_id, classe, phase, matiere) DO UPDATE SET "
+                         "nb_a=excluded.nb_a, nb_b=excluded.nb_b, nb_c=excluded.nb_c, nb_d=excluded.nb_d, "
+                         "source=excluded.source", (aid, classe, phase, matiere, a, b, c, d, source))
         if est_etape(phase) and calc.isa is not None:
             conn.execute("INSERT INTO isa_phase(annee_id, classe, phase, matiere, valeur) VALUES (?,?,?,?,?) "
                          "ON CONFLICT(annee_id, classe, phase, matiere) DO UPDATE SET valeur=excluded.valeur",
@@ -164,8 +169,8 @@ def resultats(conn: sqlite3.Connection, annee: str) -> dict[str, dict[str, dict[
     res: dict = {}
     for r in conn.execute("SELECT i.* FROM isa_resultat i JOIN annee_scolaire a ON a.id=i.annee_id "
                           "WHERE a.libelle=?", (annee,)):
-        res.setdefault(r["classe"], {}).setdefault(r["matiere"], {})[r["phase"]] = Calcul(r["nb_a"], r["nb_b"],
-                                                                                          r["nb_c"])
+        res.setdefault(r["classe"], {}).setdefault(r["matiere"], {})[r["phase"]] = Calcul(
+            r["nb_a"], r["nb_b"], r["nb_c"], r["nb_d"])
     return res
 
 
@@ -174,7 +179,7 @@ def ensemble(donnees: dict, matiere: str, phase: int) -> Calcul | None:
     cs = [d[matiere][phase] for d in donnees.values() if phase in d.get(matiere, {})]
     if not cs:
         return None
-    return Calcul(sum(x.a for x in cs), sum(x.b for x in cs), sum(x.c for x in cs))
+    return Calcul(sum(x.a for x in cs), sum(x.b for x in cs), sum(x.c for x in cs), sum(x.d for x in cs))
 
 
 def reference(par_phase: dict[int, Calcul]) -> tuple[int, Calcul] | None:
@@ -186,14 +191,14 @@ def reference(par_phase: dict[int, Calcul]) -> tuple[int, Calcul] | None:
 # ---------- قراءة ملفات النتائج ----------
 
 def niveau(valeur) -> str | None:
-    """A/B/C من قيمة الخانة: حرف، أو تسمية، أو نقطة مئوية."""
+    """A/B/C/D من قيمة الخانة: حرف، أو تسمية الفئة، أو المعدل من 10 (أو النقطة من 100)."""
     if valeur is None:
         return None
     if isinstance(valeur, (int, float)):
         x = float(valeur)
-        if 0 < x <= 1:
-            x *= 100
-        return next(n for s, n in SEUILS if x >= s) if 0 <= x <= 100 else None
+        if 10 < x <= 100:
+            x /= 10
+        return next(n for s, n in SEUILS if x >= s) if 0 <= x <= 10 else None
     t = normaliser(valeur).replace("%", "")
     if not t:
         return None
@@ -201,14 +206,18 @@ def niveau(valeur) -> str | None:
         return "A"
     if t in ("b", "ب"):
         return "B"
-    if t in ("c", "ج", "d", "د"):
+    if t in ("c", "ج"):
         return "C"
-    if "تام" in t or "متحكمتماما" in t:
-        return "A"
-    if "مقنع" in t or "متوسط" in t:
+    if t in ("d", "د"):
+        return "D"
+    if "غيرمتحكم" in t or "منعدم" in t:
+        return "D"
+    if "ادنى" in t or "أدنى" in t or "ضعيف" in t:
+        return "C"
+    if "نسبي" in t or "مقنع" in t or "متوسط" in t:
         return "B"
-    if "ضعيف" in t or "غيرمتحكم" in t or "منعدم" in t:
-        return "C"
+    if "تام" in t or "متحكم" in t or "عالي" in t:
+        return "A"
     try:
         return niveau(float(t.replace(",", ".")))
     except ValueError:
@@ -226,7 +235,7 @@ def _matiere(texte) -> str | None:
 
 @dataclass
 class FichierIsa:
-    comptes: dict[tuple[str, str], list[int]] = field(default_factory=dict)   # (القسم، المادة) ← [A, B, C]
+    comptes: dict[tuple[str, str], list[int]] = field(default_factory=dict)   # (القسم، المادة) ← [A, B, C, D]
     niveaux: list[tuple[str, str, str, str]] = field(default_factory=list)    # (رمز مسار، القسم، المادة، المستوى)
     eleves: int = 0
     alertes: list[str] = field(default_factory=list)
@@ -277,11 +286,11 @@ def lire_fichier(chemin: Path) -> FichierIsa:
                 if n is None:
                     res.alertes.append(f"{classe}: قيمة غير مفهومة «{v}» ({MATIERES[m]}) لـ {code}.")
                     continue
-                res.comptes.setdefault((classe, m), [0, 0, 0])["ABC".index(n)] += 1
+                res.comptes.setdefault((classe, m), [0, 0, 0, 0])[LETTRES.index(n)] += 1
                 res.niveaux.append((code, classe, m, n))
     if not res.comptes:
         raise ErreurIsa("لم يُعثر على نتائج في الملف: يلزم عمود «رقم التلميذ» (أو «رمز مسار») وعمود لكل مادة "
-                        "(العربية، الفرنسية، الرياضيات) فيه مستوى التحكم A/B/C أو النقطة.")
+                        "(العربية، الفرنسية، الرياضيات) فيه الفئة A/B/C/D أو المعدل.")
     return res
 
 
@@ -303,11 +312,11 @@ def importer(conn: sqlite3.Connection, annee: str, phase: int, chemins: list[Pat
         noms.append(Path(ch).name)
         niveaux += f.niveaux
         for k, v in f.comptes.items():
-            t = total.setdefault(k, [0, 0, 0])
-            for i in range(3):
+            t = total.setdefault(k, [0, 0, 0, 0])
+            for i in range(4):
                 t[i] += v[i]
-    for (classe, m), (a, b, c) in total.items():
-        enregistrer(conn, annee, classe, m, phase, a, b, c, source="، ".join(noms))
+    for (classe, m), (a, b, c, d) in total.items():
+        enregistrer(conn, annee, classe, m, phase, a, b, c, d, source="، ".join(noms))
     # مستوى كل تلميذ (لبطاقة التلميذ)
     aid = _aid(conn, annee)
     with conn:
@@ -343,7 +352,8 @@ def generer_rapport(conn: sqlite3.Connection, dossier: DossierDonnees, annee: st
     para(d, "تقرير حول مؤشر التحكم في التعلمات ISA2", gras=True, taille=20, centre=True, apres=0)
     para(d, f"المدرسة الرائدة — السنة الدراسية {annee}", centre=True, apres=4)
     para(d, f"طريقة الحساب: Ind = [(3×A + 2×B + 1×C) / 3] × 100 ؛ ISA2 = α × Ind ؛ α = {ALPHA:g}. "
-            "A: تحكم تام، B: تحكم مقنع، C: تحكم ضعيف (نسب التلاميذ). يُحتسب المؤشر للمراحل فقط؛ الرائزان القبلي "
+            "A: متحكم (معدل 8–10)، B: تحكم نسبي (6–8)، C: تحكم أدنى (4–6)، D: غير متحكم (أقل من 4، وزنه 0، "
+            "تدخل عاجل). النسب من مجموع التلاميذ. يُحتسب المؤشر للمراحل فقط؛ الرائزان القبلي "
             "والبعدي يظهر توزيع تلاميذهما على مستويات التحكم دون مؤشر.",
          taille=11, apres=8)
 
@@ -361,14 +371,16 @@ def generer_rapport(conn: sqlite3.Connection, dossier: DossierDonnees, annee: st
         _cellule(t.cell(i, 0), lib, gras=True, taille=11)
         for j, p in enumerate(phases, start=1):
             e = ensemble(donnees, m, p)
-            repart = "" if e is None else f"A {e.pct(e.a):.0f}% · B {e.pct(e.b):.0f}% · C {e.pct(e.c):.0f}%"
+            repart = "" if e is None else (f"A {e.pct(e.a):.0f}% · B {e.pct(e.b):.0f}% · C {e.pct(e.c):.0f}% · "
+                                           f"D {e.pct(e.d):.0f}%")
             _cellule(t.cell(i, j), "—" if e is None else (f"{_f(e.isa)}\n({repart})" if est_etape(p) else repart),
                      taille=10)
     para(d, apres=8)
 
     # 2. تفصيل حسب القسم
     para(d, "2. التفصيل حسب القسم والمادة", gras=True, taille=16, apres=2)
-    entetes = ("القسم", "المادة", "المرحلة", "العدد", "A تام", "B مقنع", "C ضعيف", "Ind", "المؤشر", "التطور")
+    entetes = ("القسم", "المادة", "المرحلة", "العدد", "A متحكم", "B نسبي", "C أدنى", "D غير متحكم", "Ind",
+               "المؤشر", "التطور")
     lignes = []
     for cl in sorted(donnees):
         for m in MATIERES:
@@ -379,11 +391,12 @@ def generer_rapport(conn: sqlite3.Connection, dossier: DossierDonnees, annee: st
                 ecart = None if avant is None or val is None else round(val - avant, 2)
                 lignes.append((cl.replace("-", ""), MATIERES[m], libelle_complet(p), str(k.total),
                                f"{k.a} ({k.pct(k.a):.0f}%)", f"{k.b} ({k.pct(k.b):.0f}%)", f"{k.c} ({k.pct(k.c):.0f}%)",
+                               f"{k.d} ({k.pct(k.d):.0f}%)",
                                _f(k.ind) if est_etape(p) else "لا يُحتسب", _f(val) if est_etape(p) else "لا يُحتسب",
                                "—" if ecart is None else f"{ecart:+.2f}"))
                 if val is not None:
                     avant = val
-    t = tableau(d, 1 + len(lignes), len(entetes), largeurs=[1.8, 2.2, 3.6, 1.4, 2.4, 2.4, 2.4, 2.4, 2.4, 2.2])
+    t = tableau(d, 1 + len(lignes), len(entetes), largeurs=[1.7, 2.1, 3.4, 1.3, 2.2, 2.2, 2.2, 2.4, 2.2, 2.2, 2.0])
     for j, lib in enumerate(entetes):
         _cellule(t.cell(0, j), lib, gras=True, taille=10)
         _ombre(t.cell(0, j))

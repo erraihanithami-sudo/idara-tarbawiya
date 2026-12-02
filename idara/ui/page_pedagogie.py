@@ -750,8 +750,8 @@ class PageRiyada(QWidget):
         # ---- حساب ISA2 من نتائج الروائز (صيغة المدير 2026-11-12) ----
         c, v = carte("حساب مؤشر التحكم في التعلمات ISA2 من نتائج الروائز")
         f = QLabel("طريقة الحساب: \u2066Ind = [(3*A + 2*B + 1*C) / 3] * 100\u2069 ثم "
-                   f"\u2066ISA2 = {isa_srv.ALPHA:g} * Ind\u2069 — A: تحكم تام، B: تحكم مقنع، C: تحكم ضعيف "
-                   "(نسب التلاميذ). المؤشر يُحتسب للمراحل فقط؛ للرائزين القبلي والبعدي يظهر توزيع المستويات "
+                   f"\u2066ISA2 = {isa_srv.ALPHA:g} * Ind\u2069 — A: متحكم (8–10)، B: تحكم نسبي (6–8)، C: تحكم أدنى "
+                   "(4–6)، D: غير متحكم (أقل من 4، الوزن 0، تدخل عاجل). النسب من مجموع التلاميذ. المؤشر يُحتسب للمراحل فقط؛ للرائزين القبلي والبعدي يظهر توزيع المستويات "
                    "ويُحفظ مستوى كل تلميذ لبطاقته.")
         f.setObjectName("info")
         f.setWordWrap(True)
@@ -773,19 +773,19 @@ class PageRiyada(QWidget):
             h.addWidget(b)
         h.addStretch()
         v.addLayout(h)
-        aide = QLabel("الملف: سطر لكل تلميذ برقمه في مسار، وعمود لكل مادة فيه مستوى التحكم (A/B/C أو «تحكم تام/مقنع/"
-                      "ضعيف» أو النقطة). يمكن أيضاً كتابة أعداد التلاميذ في كل مستوى مباشرة في الجدول ثم «حفظ الأعداد».")
+        aide = QLabel("الملف: سطر لكل تلميذ برقمه في مسار، وعمود لكل مادة فيه الفئة (A/B/C/D أو اسمها "
+                      "أو المعدل من 10). يمكن أيضاً كتابة أعداد التلاميذ في كل مستوى مباشرة في الجدول ثم «حفظ الأعداد».")
         aide.setObjectName("sousTitre")
         aide.setWordWrap(True)
         v.addWidget(aide)
-        self.comptes = QTableWidget(0, 9)
-        self.comptes.setHorizontalHeaderLabels(["القسم", "المادة", "A تام", "B مقنع", "C ضعيف", "المجموع", "Ind",
-                                                "المؤشر", "الهدف المقترح"])
+        self.comptes = QTableWidget(0, 10)
+        self.comptes.setHorizontalHeaderLabels(["القسم", "المادة", "A متحكم", "B نسبي", "C أدنى", "D غير متحكم",
+                                                "المجموع", "Ind", "المؤشر", "الهدف المقترح"])
         self.comptes.verticalHeader().setVisible(False)
         self.comptes.setEditTriggers(QAbstractItemView.AllEditTriggers)
         hh = self.comptes.horizontalHeader()
         hh.setSectionResizeMode(QHeaderView.ResizeToContents)
-        hh.setSectionResizeMode(8, QHeaderView.Stretch)
+        hh.setSectionResizeMode(9, QHeaderView.Stretch)
         self.comptes.setMinimumHeight(320)
         v.addWidget(self.comptes)
         racine.addWidget(c)
@@ -961,7 +961,7 @@ class PageRiyada(QWidget):
         for i, (cl, m) in enumerate(lignes):
             k = d.get(cl, {}).get(m, {}).get(p)
             fixe = [cellule(cl.replace("-", ""), (cl, m)), cellule(self.isa_srv.MATIERES[m])]
-            vals = ["", "", ""] if k is None else [str(k.a), str(k.b), str(k.c)]
+            vals = ["", "", "", ""] if k is None else [str(k.a), str(k.b), str(k.c), str(k.d)]
             calc = ["", "", "", ""]
             etape = self.isa_srv.est_etape(p)
             if k is not None and k.total and not etape:
@@ -972,10 +972,10 @@ class PageRiyada(QWidget):
                         f"من {o['cible_min']:.2f}% إلى {o['cible_max']:.2f}%"]
             items = fixe + [cellule(x) for x in vals] + [cellule(x) for x in calc]
             if k is not None and k.total and etape:
-                items[8].setToolTip(f"الفئة: {o['categorie']} — التطور المرتقب من {o['min']} إلى {o['max']} نقطة "
+                items[9].setToolTip(f"الفئة: {o['categorie']} — التطور المرتقب من {o['min']} إلى {o['max']} نقطة "
                                     f"— الهدف حسب الجدول: {o['objectif']}")
             for j, it in enumerate(items):
-                if j not in (2, 3, 4):
+                if j not in (2, 3, 4, 5):
                     it.setFlags(it.flags() & ~Qt.ItemIsEditable)
                 self.comptes.setItem(i, j, it)
 
@@ -985,7 +985,7 @@ class PageRiyada(QWidget):
         def fn():
             for i in range(self.comptes.rowCount()):
                 cl, m = self.comptes.item(i, 0).data(Qt.UserRole)
-                v = [(self.comptes.item(i, j).text().strip() if self.comptes.item(i, j) else "") for j in (2, 3, 4)]
+                v = [(self.comptes.item(i, j).text().strip() if self.comptes.item(i, j) else "") for j in (2, 3, 4, 5)]
                 self.isa_srv.enregistrer(self.f.conn, a, cl, m, p, *v)
         r = self._faire(fn, f"حُفظت أعداد {self.isa_srv.libelle_phase(p)} وحُسب المؤشر.")
         self.charger()
