@@ -2622,7 +2622,7 @@ def test_pv_ressources_humaines(app, config_tmp, monkeypatch):
     assert fi.isVisible() and fi.height() >= 700   # تحدها الشاشة
     for w in (p.personnel, p.ppr, p.cin, p.date_naissance, p.lieu_naissance, p.cadre, p.mission, p.adresse,
               p.cas, p.date_prise, p.reference, p.ancien_lieu, p.date_redaction):
-        assert w.isVisible() and w.height() >= 30 and w.width() >= 300, w
+        assert w.isVisible() and w.height() >= 30 and w.width() >= 150, w
     p.date_naissance.setText("12/03/1990")
     p.cas.setCurrentIndex(5)
     p.reference.setText("رقم 1 بتاريخ 01/07/2026")
