@@ -477,13 +477,13 @@ class PiluleOrnee(QPushButton):
         self.setMinimumWidth(self._largeur())
 
     def _hauteur(self) -> int:
-        return {"cartes": 48, "segmente": 42, "soulignes": 42, "capsules": 38}.get(self.style_, 40)
+        return {"cartes": 44, "segmente": 40, "soulignes": 40, "capsules": 38}.get(self.style_, 40)
 
     def _largeur(self) -> int:
         fm = self.fontMetrics()
         w = fm.horizontalAdvance(self.text()) + 64
         if self.style_ == "cartes":
-            w += 18
+            w += 10
         if self.style_ == "capsules" and self.compte:
             w += fm.horizontalAdvance(self.compte) + 18
         return w
@@ -671,7 +671,9 @@ class BandeauPage(QFrame):
         self.f, self.sections = fenetre, sections
         self.setObjectName("bandeauPage")
         self.setMinimumHeight(62)
-        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+        sp = QSizePolicy(QSizePolicy.Preferred, QSizePolicy.Minimum)
+        sp.setHeightForWidth(True)   # الأسطر الملتفة تأخذ كل ارتفاعها (أزرار التنقل الأكبر، 2026-12-03)
+        self.setSizePolicy(sp)
         self.indice: int | None = None
         h = QHBoxLayout(self)
         h.setContentsMargins(24, 8, 24, 8)
