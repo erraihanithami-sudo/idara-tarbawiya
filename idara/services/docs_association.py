@@ -171,6 +171,33 @@ def poser_filigrane(chemin) -> None:
         pass
 
 
+def _finir(chemin) -> None:
+    """كل فقرة عربية من اليمين إلى اليسار (2026-12-03)، ونسخة للتدقيق في عدد الصفحات إن طُلبت."""
+    from idara.services import finition
+    try:
+        finition.normaliser_rtl(chemin)   # علامات العزل تُحذف عند الفتح فقط (bureautique)
+    except Exception:  # noqa: BLE001, S110 — لا يفشل الحفظ بسببها
+        pass
+    tracer(chemin)
+
+
+def tracer(chemin) -> None:
+    """IDARA_AUDIT_DOCS: مجلد تُنسخ إليه كل وثيقة مولَّدة (أداة تدقيق عدد الصفحات على CI)."""
+    rep = os.environ.get("IDARA_AUDIT_DOCS")
+    if not rep:
+        return
+    import shutil
+    import sys
+    from pathlib import Path as _P
+    test = os.environ.get("PYTEST_CURRENT_TEST", "").split("::")[-1].split(" ")[0]
+    cible = _P(rep) / f"{test}__{_P(chemin).name}"
+    try:
+        _P(rep).mkdir(parents=True, exist_ok=True)
+        shutil.copy(chemin, cible)
+    except OSError as e:
+        print("audit:", e, file=sys.stderr)
+
+
 def _nouveau(paysage=False) -> Document:
     d = Document()
     _sauver = d.save
@@ -179,6 +206,7 @@ def _nouveau(paysage=False) -> Document:
         _s(chemin)
         if isinstance(chemin, (str, os.PathLike)):
             poser_filigrane(chemin)
+            _finir(chemin)
     d.save = save
     s = d.sections[0]
     s.page_height, s.page_width = Cm(29.7), Cm(21)

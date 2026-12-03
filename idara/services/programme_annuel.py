@@ -517,7 +517,8 @@ def _cel(c, texte, gras=False, taille=10.5, couleur=None, fond=None, centre=True
     for k, t in enumerate(morceaux):
         p = c.add_paragraph()
         _bidi(p)
-        p.alignment = WD_ALIGN_PARAGRAPH.CENTER if centre else WD_ALIGN_PARAGRAPH.RIGHT
+        # دون محاذاة صريحة: الفقرة من اليمين إلى اليسار تبدأ من اليمين في Word («right» فيها تعني اليسار)
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER if centre else None
         p.paragraph_format.space_after = Pt(1)
         p.paragraph_format.space_before = Pt(1)
         _run(p, ("• " + t) if lignes_sep and len(morceaux) > 1 else t, gras, taille, couleur)

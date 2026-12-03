@@ -363,7 +363,8 @@ def _ecrire(c, texte: str, gras=True, taille=13, couleur: str | None = None, fon
     p = c.paragraphs[0]
     for r in list(p.runs):
         r._element.getparent().remove(r._element)
-    p.alignment = WD_ALIGN_PARAGRAPH.CENTER if centre else WD_ALIGN_PARAGRAPH.RIGHT
+    # دون محاذاة صريحة: الفقرة من اليمين إلى اليسار تبدأ من اليمين في Word («right» فيها تعني اليسار)
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER if centre else None
     p.paragraph_format.space_after = Pt(0)
     p.paragraph_format.space_before = Pt(0)
     ppr = p._p.get_or_add_pPr()

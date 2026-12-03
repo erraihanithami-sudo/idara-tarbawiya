@@ -3,7 +3,10 @@
 1. `nettoyer_marques`: علامات عزل الاتجاه (U+2066 … U+2069) التي نحيط بها الأرقام والتواريخ كانت تظهر في Word
    مربعات مكتوب فيها «LRI» و«PDI». نحذفها ونضع النص المعزول في مقطع (run) من اليسار إلى اليمين: نفس العرض
    دون أي حرف دخيل.
-2. `en_html`: تحويل الوثيقة إلى HTML بسيط يفهمه محرر البرنامج (فقرات، جداول بخلايا مدمجة وتظليل، صور).
+2. `normaliser_rtl` (طلب المدير 2026-12-03): كل فقرة فيها نص عربي تصير من اليمين إلى اليسار (w:bidi) فتبدأ من
+   اليمين في Word دون أن يحاذيها المستعمل بنفسه. الفقرة التي كانت من اليسار إلى اليمين تُحذف محاذاتها
+   اليمنى أو اليسرى (في فقرة RTL يعني «right» في Word الجهةَ اليسرى). المحاذاة في الوسط والضبط لا تُمس.
+3. `en_html`: تحويل الوثيقة إلى HTML بسيط يفهمه محرر البرنامج (فقرات، جداول بخلايا مدمجة وتظليل، صور).
 """
 
 from __future__ import annotations
@@ -87,8 +90,57 @@ def _nettoyer_xml(racine) -> bool:
     return change
 
 
+_ARABE = re.compile("[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]")
+# عناصر pPr التي تأتي بعد w:bidi في ترتيب المخطط (Word صارم في الترتيب)
+_APRES_BIDI = ("adjustRightInd", "snapToGrid", "spacing", "ind", "contextualSpacing", "mirrorIndents",
+               "suppressOverlap", "jc", "textDirection", "textAlignment", "textboxTightWrap", "outlineLvl",
+               "divId", "cnfStyle", "rPr", "sectPr", "pPrChange")
+
+
+def _normaliser_rtl_xml(racine) -> bool:
+    change = False
+    for p in racine.iter(_q("p")):
+        texte = "".join(t.text or "" for t in p.iter(_q("t")))
+        if not _ARABE.search(texte):
+            continue
+        ppr = p.find(_q("pPr"))
+        if ppr is None:
+            ppr = etree.Element(_q("pPr"))
+            p.insert(0, ppr)
+        b = ppr.find(_q("bidi"))
+        if b is not None and b.get(_q("val")) not in ("0", "false", "off"):
+            continue
+        if b is not None:
+            ppr.remove(b)
+        b = etree.Element(_q("bidi"))
+        pos = next((i for i, e in enumerate(ppr) if etree.QName(e).localname in _APRES_BIDI), len(ppr))
+        ppr.insert(pos, b)
+        jc = ppr.find(_q("jc"))
+        if jc is not None and jc.get(_q("val")) in ("left", "right", "start", "end"):
+            ppr.remove(jc)   # كان يمين الفقرة (ltr): يبقى يمينها دون jc؛ وكان يسارها خطأً فيصير يمينها
+        change = True
+    return change
+
+
+def normaliser_rtl(chemin: Path) -> bool:
+    """كل فقرة عربية من اليمين إلى اليسار (انظر أعلاه). يرجع True إن تغيّر الملف."""
+    return _traiter(chemin, lambda brut: _ARABE.search(brut.decode("utf-8", "ignore")) is not None,
+                    _normaliser_rtl_xml)
+
+
+def finir_docx(chemin: Path) -> bool:
+    """كل ما يلزم قبل أن يفتح المستعمل الوثيقة في Word."""
+    a = nettoyer_marques(chemin)
+    b = normaliser_rtl(chemin)
+    return a or b
+
+
 def nettoyer_marques(chemin: Path) -> bool:
     """يحذف علامات العزل من وثيقة Word محفوظة. يرجع True إن تغيّر الملف. لا يمس غير ‎.docx‎."""
+    return _traiter(chemin, lambda brut: any(m.encode() in brut for m in DEBUT + FIN + _AUTRES), _nettoyer_xml)
+
+
+def _traiter(chemin: Path, concerne, traitement) -> bool:
     chemin = Path(chemin)
     if chemin.suffix.lower() != ".docx" or not chemin.exists():
         return False
@@ -97,10 +149,10 @@ def nettoyer_marques(chemin: Path) -> bool:
         contenus = {i.filename: z.read(i.filename) for i in z.infolist()}
         infos = z.infolist()
     for nom, brut in contenus.items():
-        if not _PARTIES.search(nom) or not any(m.encode() in brut for m in DEBUT + FIN + _AUTRES):
+        if not _PARTIES.search(nom) or not concerne(brut):
             continue
         racine = etree.fromstring(brut)
-        if _nettoyer_xml(racine):
+        if traitement(racine):
             contenus[nom] = etree.tostring(racine, xml_declaration=True, encoding="UTF-8", standalone=True)
             change = True
     if not change:

@@ -25,7 +25,7 @@ def finir(chemin: Path) -> None:
     """يحذف علامات الاتجاه التي كانت تظهر «LRI/PDI» في Word. لا يفشل الفتح بسببه."""
     from idara.services import finition
     try:
-        finition.nettoyer_marques(Path(chemin))
+        finition.finir_docx(Path(chemin))
     except Exception:  # noqa: BLE001, S110 — ملف مفتوح في Word أو تالف: يُفتح كما هو
         pass
 

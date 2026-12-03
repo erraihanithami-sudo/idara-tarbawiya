@@ -456,6 +456,8 @@ def generer(conn: sqlite3.Connection, dossier: DossierDonnees, code: str,
         n += 1
         chemin = chemin.with_name(f"{chemin.stem}_{n}.docx")
     chemin.write_bytes(contenu)
+    from idara.services.docs_association import _finir
+    _finir(chemin)   # الفقرات العربية من اليمين إلى اليسار (2026-12-03)
     if essai:
         return DocumentGenere(None, chemin)
 

@@ -78,8 +78,7 @@ def pv_prise_service() -> Path:
     from idara.services.docs_association import _bidi, _rtl_run
     for i, morceaux in enumerate(lignes):
         p = c.paragraphs[0] if i == 0 else c.add_paragraph()
-        p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-        _bidi(p)
+        _bidi(p)   # دون jc: تبدأ من اليمين في Word («right» في فقرة RTL تعني اليسار، 2026-12-03)
         for txt, gras in morceaux:
             _rtl_run(p.add_run(txt), gras=gras, taille=13)
         p.paragraph_format.space_after = Pt(6)

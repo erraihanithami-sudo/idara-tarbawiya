@@ -68,3 +68,32 @@ def test_cellules_fusionnees(tmp_path):
     d.save(p)
     h = fi.en_html(p).html
     assert 'colspan="2"' in h and 'rowspan="2"' in h and h.count("<td") == 7 and "بعد 12 الجدول" in h
+
+
+def test_normaliser_rtl(tmp_path):
+    """طلب المدير 2026-12-03: كل فقرة عربية من اليمين إلى اليسار في Word دون تدخل المستعمل."""
+    from docx import Document
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+
+    from idara.services import finition as fi
+    d = Document()
+    d.add_paragraph("فقرة عربية دون اتجاه")
+    p = d.add_paragraph("فقرة عربية محاذاة يميناً")
+    p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    p = d.add_paragraph("عنوان في الوسط")
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    d.add_paragraph("Texte français")
+    t = d.add_table(1, 1)
+    t.cell(0, 0).text = "خلية عربية"
+    c = tmp_path / "x.docx"
+    d.save(c)
+    assert fi.normaliser_rtl(c) and not fi.normaliser_rtl(c)
+    d = Document(c)
+    q = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    bidi = [p._p.pPr is not None and p._p.pPr.find(q + "bidi") is not None for p in d.paragraphs]
+    assert bidi == [True, True, True, False]
+    assert [p.alignment for p in d.paragraphs[:3]] == [None, None, WD_ALIGN_PARAGRAPH.CENTER]
+    assert d.tables[0].cell(0, 0).paragraphs[0]._p.pPr.find(q + "bidi") is not None
+    # bidi قبل jc في ترتيب المخطط
+    noms = [e.tag.split("}")[1] for e in d.paragraphs[2]._p.pPr]
+    assert noms.index("bidi") < noms.index("jc")

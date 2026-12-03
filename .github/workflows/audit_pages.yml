@@ -1,0 +1,35 @@
+name: تدقيق عدد صفحات المخرجات
+
+on:
+  workflow_dispatch:
+
+jobs:
+  audit:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: تثبيت المكتبات
+        run: python -m pip install -r requirements.txt -r requirements-dev.txt pypdf
+      - name: تثبيت LibreOffice
+        run: choco install libreoffice-still -y --no-progress
+      - name: توليد الوثائق من الاختبارات (بيانات وهمية)
+        run: |
+          IDARA_AUDIT_DOCS="$PWD/audit" python -m pytest -q --timeout=180 tests --ignore=tests/test_interface.py || true
+          ls audit | wc -l
+      - name: التحويل إلى PDF وعدّ الصفحات
+        run: python outils/audit_pages.py audit audit_pages.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audit-pages
+          path: |
+            audit_pages.txt
+            audit/pdf/*.pdf
