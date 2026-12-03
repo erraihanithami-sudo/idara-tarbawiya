@@ -90,10 +90,35 @@ def test_normaliser_rtl(tmp_path):
     assert fi.normaliser_rtl(c) and not fi.normaliser_rtl(c)
     d = Document(c)
     q = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-    bidi = [p._p.pPr is not None and p._p.pPr.find(q + "bidi") is not None for p in d.paragraphs]
+    bidi = [p._p.pPr is not None and p._p.pPr.find(q + "bidi") is not None for p in d.paragraphs[:4]]
     assert bidi == [True, True, True, False]
     assert [p.alignment for p in d.paragraphs[:3]] == [None, None, WD_ALIGN_PARAGRAPH.CENTER]
     assert d.tables[0].cell(0, 0).paragraphs[0]._p.pPr.find(q + "bidi") is not None
     # bidi قبل jc في ترتيب المخطط
     noms = [e.tag.split("}")[1] for e in d.paragraphs[2]._p.pPr]
     assert noms.index("bidi") < noms.index("jc")
+
+
+def test_pas_de_page_blanche(tmp_path):
+    """آخر جدول تليه فقرة صغيرة جداً، والأسطر الفارغة في آخر الوثيقة تُحذف (2026-12-03)."""
+    from docx import Document
+
+    from idara.services import finition as fi
+    d = Document()
+    d.add_paragraph("عنوان")
+    d.add_table(2, 2)
+    c = tmp_path / "x.docx"
+    d.save(c)
+    fi.normaliser_rtl(c)
+    d = Document(c)
+    corps = [e.tag.split("}")[1] for e in d.element.body if not e.tag.endswith("sectPr")]
+    assert corps[-2:] == ["tbl", "p"]
+    sp = d.paragraphs[-1]._p.pPr.find("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}spacing")
+    assert sp.get("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}line") == "20"
+    d = Document()
+    d.add_paragraph("نص")
+    for _ in range(4):
+        d.add_paragraph("")
+    d.save(c)
+    fi.normaliser_rtl(c)
+    assert len(Document(c).paragraphs) == 2

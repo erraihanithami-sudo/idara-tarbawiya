@@ -122,10 +122,66 @@ def _normaliser_rtl_xml(racine) -> bool:
     return change
 
 
+def _vide(p) -> bool:
+    if "".join(t.text or "" for t in p.iter(_q("t"))).strip():
+        return False
+    if any(next(p.iter(_q(tag)), None) is not None for tag in ("drawing", "pict", "br", "object")):
+        return False
+    ppr = p.find(_q("pPr"))
+    return ppr is None or ppr.find(_q("sectPr")) is None
+
+
+def _minuscule(p) -> None:
+    """سطر لا يأخذ مكاناً: Word يشترط فقرة بعد آخر جدول، وبحجمها العادي تنقلها إلى صفحة ثانية فارغة."""
+    ppr = p.find(_q("pPr"))
+    if ppr is None:
+        ppr = etree.Element(_q("pPr"))
+        p.insert(0, ppr)
+    for tag in ("spacing", "rPr"):
+        for e in ppr.findall(_q(tag)):
+            ppr.remove(e)
+    sp = etree.Element(_q("spacing"))
+    sp.set(_q("before"), "0")
+    sp.set(_q("after"), "0")
+    sp.set(_q("line"), "20")
+    sp.set(_q("lineRule"), "exact")
+    pos = next((i for i, e in enumerate(ppr) if etree.QName(e).localname in _APRES_BIDI[3:]), len(ppr))
+    ppr.insert(pos, sp)
+    rpr = etree.SubElement(ppr, _q("rPr"))
+    for tag in ("sz", "szCs"):
+        etree.SubElement(rpr, _q(tag)).set(_q("val"), "2")
+
+
+def _fin_document_xml(racine) -> bool:
+    """لا صفحة أخيرة فارغة: تُحذف الأسطر الفارغة في آخر الوثيقة، ويُصغَّر السطر الذي يلي آخر جدول."""
+    body = racine.find(_q("body"))
+    if body is None:
+        return False
+    enfants = [e for e in body if e.tag in (_q("p"), _q("tbl"))]
+    change = False
+    while len(enfants) >= 2 and enfants[-1].tag == _q("p") and _vide(enfants[-1]) and enfants[-2].tag == _q("p") \
+            and _vide(enfants[-2]):
+        body.remove(enfants.pop())
+        change = True
+    if enfants and enfants[-1].tag == _q("tbl"):
+        p = etree.Element(_q("p"))
+        enfants[-1].addnext(p)
+        _minuscule(p)
+        return True
+    if len(enfants) >= 2 and enfants[-1].tag == _q("p") and _vide(enfants[-1]) and enfants[-2].tag == _q("tbl"):
+        sp = enfants[-1].find(f"{_q('pPr')}/{_q('spacing')}")
+        if sp is None or sp.get(_q("line")) != "20":
+            _minuscule(enfants[-1])
+            change = True
+    return change
+
+
 def normaliser_rtl(chemin: Path) -> bool:
-    """كل فقرة عربية من اليمين إلى اليسار (انظر أعلاه). يرجع True إن تغيّر الملف."""
-    return _traiter(chemin, lambda brut: _ARABE.search(brut.decode("utf-8", "ignore")) is not None,
-                    _normaliser_rtl_xml)
+    """كل فقرة عربية من اليمين إلى اليسار (انظر أعلاه)، ولا صفحة أخيرة فارغة. يرجع True إن تغيّر الملف."""
+    a = _traiter(chemin, lambda brut: _ARABE.search(brut.decode("utf-8", "ignore")) is not None,
+                 _normaliser_rtl_xml)
+    b = _traiter(chemin, lambda brut: True, _fin_document_xml, parties=re.compile(r"word/document\.xml$"))
+    return a or b
 
 
 def finir_docx(chemin: Path) -> bool:
@@ -140,7 +196,7 @@ def nettoyer_marques(chemin: Path) -> bool:
     return _traiter(chemin, lambda brut: any(m.encode() in brut for m in DEBUT + FIN + _AUTRES), _nettoyer_xml)
 
 
-def _traiter(chemin: Path, concerne, traitement) -> bool:
+def _traiter(chemin: Path, concerne, traitement, parties=_PARTIES) -> bool:
     chemin = Path(chemin)
     if chemin.suffix.lower() != ".docx" or not chemin.exists():
         return False
@@ -149,7 +205,7 @@ def _traiter(chemin: Path, concerne, traitement) -> bool:
         contenus = {i.filename: z.read(i.filename) for i in z.infolist()}
         infos = z.infolist()
     for nom, brut in contenus.items():
-        if not _PARTIES.search(nom) or not concerne(brut):
+        if not parties.search(nom) or not concerne(brut):
             continue
         racine = etree.fromstring(brut)
         if traitement(racine):
