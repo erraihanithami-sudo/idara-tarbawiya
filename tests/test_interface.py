@@ -2258,13 +2258,18 @@ def test_themes_recherche_guide_statistiques(app, config_tmp):
     c = f.page_etab.choix_theme
     assert c.count() == 7 and c.itemData(0) == "asri"   # المظهر العصري (2026-12-03)
     from idara.ui.rihab import PiluleOrnee
-    pil = [b for b in f.bandeau_page.findChildren(PiluleOrnee) if b.isVisible()]
-    assert pil and all(b.style_ == "cartes" for b in pil)
     cb = f.page_etab.choix_boutons
+
+    def pilules():
+        f.aller_a("التلاميذ")   # قسم بعدة صفحات: الأزرار ظاهرة
+        r = list(f.bandeau_page.pilules.values())
+        f.aller_a("إعداد المؤسسة")
+        return r
+    assert pilules() and all(b.style_ == "cartes" for b in pilules())
     for st in ("segmente", "soulignes", "capsules", "ornee"):
         cb.setCurrentIndex(cb.findData(st))
         assert config_srv.lire_config()["style_boutons"] == st and f.page_courante() == "إعداد المؤسسة"
-        vis = [b for b in f.bandeau_page.findChildren(PiluleOrnee) if b.isVisible()]
+        vis = pilules()
         assert vis and all(b.style_ == st for b in vis)
         vis[0].grab()   # الرسم دون خطأ
     cb.setCurrentIndex(0)
