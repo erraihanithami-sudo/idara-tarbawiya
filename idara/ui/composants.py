@@ -6,7 +6,9 @@ from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 
-def carte(titre: str | None = None) -> tuple[QFrame, QVBoxLayout]:
+def carte(titre: str | None = None, sous_titre: str = "") -> tuple[QFrame, QVBoxLayout]:
+    """بطاقة بيضاء. في المظهر العصري (2026-12-03) يسبق العنوانَ مربعٌ صغير بأيقونة تُختار من كلماته."""
+    from idara.ui import theme
     c = QFrame()
     c.setObjectName("carte")
     v = QVBoxLayout(c)
@@ -15,7 +17,30 @@ def carte(titre: str | None = None) -> tuple[QFrame, QVBoxLayout]:
     if titre:
         t = QLabel(titre)
         t.setObjectName("titreCarte")
-        v.addWidget(t)
+        t.setWordWrap(True)
+        if theme.THEME_ACTUEL == "asri":
+            from idara.ui import pictos
+            from idara.ui.rihab import picto_page
+            h = QHBoxLayout()
+            h.setSpacing(12)
+            puce = QLabel(c)
+            puce.setObjectName("puceCarte")
+            puce.setFixedSize(QSize(38, 38))
+            puce.setAlignment(Qt.AlignCenter)
+            puce.setPixmap(pictos.pixmap(picto_page("", titre), theme.VERT, 20))
+            h.addWidget(puce, 0, Qt.AlignTop)
+            col = QVBoxLayout()
+            col.setSpacing(1)
+            col.addWidget(t)
+            if sous_titre:
+                s = QLabel(sous_titre, c)
+                s.setObjectName("sousTitreCarte")
+                s.setWordWrap(True)
+                col.addWidget(s)
+            h.addLayout(col, 1)
+            v.addLayout(h)
+        else:
+            v.addWidget(t)
     return c, v
 
 
@@ -81,6 +106,23 @@ class EnTete(QFrame):
         if theme.LUXE:   # الليلي والذهبي: مظهر صفحة التواصل على كل الصفحات (2026-11-20)
             from idara.ui.zellige import peindre_luxe
             peindre_luxe(p, QRectF(self.rect()).adjusted(1, 1, -1, -1), 20)
+            p.end()
+            return
+        if theme.THEME_ACTUEL == "asri":   # العصري (2026-12-03): أزرق متدرج مستدير، دون زخرفة
+            r = QRectF(self.rect()).adjusted(1, 1, -1, -3)
+            ch = QPainterPath()
+            ch.addRoundedRect(r, 18, 18)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(14, 58, 115, 40))
+            p.drawRoundedRect(r.translated(0, 3), 18, 18)
+            g = QLinearGradient(r.topRight(), r.bottomLeft())
+            g.setColorAt(0, QColor(theme.HERO_FOND))
+            g.setColorAt(1, QColor(theme.HERO_FOND2))
+            p.fillPath(ch, g)
+            p.setClipPath(ch)   # دائرتان شفافتان في الجهة اليسرى
+            p.setBrush(QColor(255, 255, 255, 18))
+            p.drawEllipse(QRectF(-60, -80, 260, 260))
+            p.drawEllipse(QRectF(90, r.height() * 0.35, 170, 170))
             p.end()
             return
         g = QLinearGradient(self.width(), 0, 0, self.height())

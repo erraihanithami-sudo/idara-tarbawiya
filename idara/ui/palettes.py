@@ -78,10 +78,29 @@ PALETTES = {
         RECHERCHE_FOND="#183048", RECHERCHE_TEXTE="#FFFFFF",
         NAV_TEXTE_ACTIF="#0B1C2C", ENTETE_FOND="#0B1C2C", ENTETE_TEXTE="#FFFFFF", FOCUS="#C9A04A",
         LUXE=True, TITRE_SOULIGNE="#C9A04A", POLICE="IBM Plex Sans Arabic", POLICE_TITRE="El Messiri"),
+    # «العصري» (طلب المدير 2026-12-03، من صور «معلقات المدير» و«التوقيت الأسبوعي» وبطاقة التلميذ):
+    # خلفية رمادية زرقاء فاتحة، بطاقات بيضاء مستديرة، رأس أزرق متدرج، أزرار ملونة.
+    "asri": dict(
+        HERO_FOND="#0E3A73", HERO_FOND2="#1D5FAE", HERO_TEXTE="#FFFFFF", HERO_TEXTE2="#E3EEFB",
+        MARINE="#0F2A4A", SARCELLE="#0F8A76", MENTHE="#7DD3FC", VIOLET="#6D3FD0", BLEU="#1E6FD9",
+        ROSE="#D63655", ORANGE="#C46A0A", VERT="#1E5FB8", VERT_FONCE="#0F2A4A", VERT_CLAIR="#E4EDFA",
+        ROUGE="#D63655", ROUGE_TEXTE="#A3213A", ROUGE_CLAIR="#FDECEF", PLATRE="#EEF2F8", BLANC="#FFFFFF",
+        ENCRE="#0F1B2D", GRIS="#4F5D73", LIGNE="#E2E8F0", BORDURE_CHAMP="#9AA9C0", BORDURE_CARTE="#DCE3EE",
+        NAV_FOND="#0E2A52", NAV_FOND2="#163E73", NAV_TEXTE="#FFFFFF", NAV_TEXTE2="#C7D6EE",
+        NAV_ACTIF="#FFFFFF", NAV_ACCENT="#6CB4FF", NAV_SURVOL="#1B4682", NAV_BORD="#0E2A52",
+        NAV_SOMBRE=True, NAV_MOTIF="#6CB4FF", BADGE_FOND="#2F6BC4", BADGE_TEXTE="#FFFFFF",
+        RECHERCHE_FOND="#163E73", RECHERCHE_TEXTE="#FFFFFF",
+        NAV_TEXTE_ACTIF="#0E2A52", ENTETE_FOND="#EEF3FA", ENTETE_TEXTE="#0F2A4A", FOCUS="#1E6FD9",
+        LUXE=False, TITRE_SOULIGNE="", POLICE="IBM Plex Sans Arabic", POLICE_TITRE="IBM Plex Sans Arabic"),
 }
-NOMS_THEMES = {"layali": "الليلي والذهبي (مظهر صفحة التواصل)", "rihab": "رحاب (أزرق ماجوريل والأصفر)", "maghribi": "المغربي (الأخضر والذهبي)", "classique": "الأصلي (فاتح)", "marine": "الكحلي والذهبي",
+NOMS_THEMES = {"asri": "العصري (الأزرق والبطاقات الملونة)", "layali": "الليلي والذهبي (مظهر صفحة التواصل)", "rihab": "رحاب (أزرق ماجوريل والأصفر)", "maghribi": "المغربي (الأخضر والذهبي)", "classique": "الأصلي (فاتح)", "marine": "الكحلي والذهبي",
                "violet": "البنفسجي والوردي"}
-THEME_DEFAUT = "layali"
+THEME_DEFAUT = "asri"   # طلب المدير 2026-12-03
+# شكل أزرار التنقل أعلى الصفحات (مقترحات 2026-12-03): ornee حبوب الليلي والذهبي، segmente أزرار مقسّمة،
+# cartes بطاقات ملونة، soulignes رقائق بخط سفلي، capsules كبسولات بعدّاد
+STYLES_BOUTONS = {"segmente": "أزرار مقسّمة", "cartes": "بطاقات صغيرة ملونة", "soulignes": "رقائق بخط سفلي",
+                  "capsules": "كبسولات بعدّاد", "ornee": "حبوب مزخرفة (الليلي والذهبي)"}
+STYLE_BOUTONS_DEFAUT = "cartes"
 
 
 def luminance(c: str) -> float:

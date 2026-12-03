@@ -459,25 +459,140 @@ class PiluleOrnee(QPushButton):
     """حبة مسار مزخرفة: كبسولة عاجية بخيط ذهبي، يمينها وسام نجمة زليج فيه أيقونة الصفحة؛ والحبة المفتوحة ليلية
     بعنوان ذهبي وإطار ذهبي مزدوج وسهم صغير نحو الصفحة. ترتفع قليلاً عند المرور."""
 
-    def __init__(self, texte: str, picto: str, accent: str):
+    def __init__(self, texte: str, picto: str, accent: str, couleur: str | None = None, compte: str = ""):
         super().__init__(texte)
         self.setObjectName("piluleOrnee")
         self.picto, self.accent = picto, accent
+        self.couleur = couleur or accent   # لون الزر نفسه في البطاقات والكبسولات
+        self.compte = compte               # العدّاد في الكبسولات
+        self.style_ = theme.style_boutons()
         self.setCheckable(True)
         self.setCursor(Qt.PointingHandCursor)
         self.setAttribute(Qt.WA_Hover, True)
-        self.setFixedHeight(40)
+        self.setFixedHeight(self._hauteur())
         f = self.font()
         f.setPointSizeF(10)
         f.setBold(True)
         self.setFont(f)
-        self.setMinimumWidth(self.fontMetrics().horizontalAdvance(texte) + 64)
+        self.setMinimumWidth(self._largeur())
+
+    def _hauteur(self) -> int:
+        return {"cartes": 48, "segmente": 42, "soulignes": 42, "capsules": 38}.get(self.style_, 40)
+
+    def _largeur(self) -> int:
+        fm = self.fontMetrics()
+        w = fm.horizontalAdvance(self.text()) + 64
+        if self.style_ == "cartes":
+            w += 18
+        if self.style_ == "capsules" and self.compte:
+            w += fm.horizontalAdvance(self.compte) + 18
+        return w
 
     def sizeHint(self):
-        return QSize(self.fontMetrics().horizontalAdvance(self.text()) + 64, 40)
+        return QSize(self._largeur(), self._hauteur())
+
+    # ---------- الأشكال المقترحة (2026-12-03) ----------
+
+    def _icone(self, p: QPainter, cx: float, cy: float, couleur: str, taille: int = 16) -> None:
+        from idara.ui import pictos
+        ic = pictos.pixmap(self.picto, couleur, taille)
+        p.drawPixmap(QRectF(cx - taille / 2, cy - taille / 2, taille, taille), ic, QRectF(ic.rect()))
+
+    def _peindre_moderne(self, p: QPainter) -> None:
+        actif, survol = self.isChecked(), self.underMouse()
+        st = self.style_
+        r = QRectF(self.rect()).adjusted(2, 2, -2, -2)
+        f = self.font()
+        p.setFont(f)
+        coul = QColor(self.couleur)
+        if st == "segmente":
+            rayon = 10
+            if actif:
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(79, 70, 229, 60))
+                p.drawRoundedRect(r.translated(0, 2), rayon, rayon)
+                p.setBrush(QColor("#4F46E5"))
+                p.drawRoundedRect(r, rayon, rayon)
+            elif survol:
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor("#FFFFFF"))
+                p.drawRoundedRect(r, rayon, rayon)
+            fg = "#FFFFFF" if actif else "#334155"
+            self._texte_icone(p, r, fg, fg)
+        elif st == "cartes":
+            rayon = 12
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(15, 27, 45, 70 if (actif or survol) else 35))
+            p.drawRoundedRect(r.adjusted(0, 3, 0, 1), rayon, rayon)
+            g = QLinearGradient(r.topRight(), r.bottomLeft())
+            g.setColorAt(0, coul.lighter(112) if survol and not actif else coul)
+            g.setColorAt(1, coul.darker(118))
+            ch = QPainterPath()
+            ch.addRoundedRect(r, rayon, rayon)
+            p.fillPath(ch, g)
+            if actif:   # إطار أبيض داخلي يميز الصفحة المفتوحة
+                p.setPen(QPen(QColor("#FFFFFF"), 2.2))
+                p.setBrush(Qt.NoBrush)
+                p.drawRoundedRect(r.adjusted(2.5, 2.5, -2.5, -2.5), rayon - 2, rayon - 2)
+            carre = QRectF(r.right() - 38, r.center().y() - 15, 30, 30)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 255, 255, 60))
+            p.drawRoundedRect(carre, 8, 8)
+            self._icone(p, carre.center().x(), carre.center().y(), "#FFFFFF")
+            p.setPen(QColor("#FFFFFF"))
+            p.drawText(QRectF(r.left() + 10, r.top(), r.width() - 56, r.height()), Qt.AlignCenter, self.text())
+        elif st == "soulignes":
+            if survol and not actif:
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(theme.VERT_CLAIR))
+                p.drawRoundedRect(r, 8, 8)
+            fg = theme.VERT if actif else theme.GRIS
+            self._texte_icone(p, r.adjusted(0, 0, 0, -3), fg, fg)
+            if actif:
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(theme.VERT))
+                p.drawRect(QRectF(r.left() + 6, r.bottom() - 3, r.width() - 12, 3))
+        else:   # capsules
+            rayon = r.height() / 2
+            ch = QPainterPath()
+            ch.addRoundedRect(r, rayon, rayon)
+            p.fillPath(ch, coul if actif else QColor("#FFFFFF" if not survol else "#F5F8FD"))
+            p.setPen(QPen(coul, 1.5))
+            p.setBrush(Qt.NoBrush)
+            p.drawPath(ch)
+            fg = "#FFFFFF" if actif else coul.darker(150).name()
+            zone = QRectF(r)
+            if self.compte:
+                fm = self.fontMetrics()
+                w = fm.horizontalAdvance(self.compte) + 14
+                pas = QRectF(r.left() + 8, r.center().y() - 10, w, 20)
+                p.setPen(Qt.NoPen)
+                fond = QColor("#FFFFFF") if actif else QColor(coul)
+                if not actif:
+                    fond.setAlpha(35)
+                p.setBrush(fond)
+                p.drawRoundedRect(pas, 10, 10)
+                p.setPen(coul if actif else coul.darker(150))
+                p.drawText(pas, Qt.AlignCenter, self.compte)
+                zone = r.adjusted(w + 6, 0, 0, 0)
+            self._texte_icone(p, zone, fg, fg)
+
+    def _texte_icone(self, p: QPainter, r: QRectF, fg: str, ic: str) -> None:
+        fm = self.fontMetrics()
+        w = fm.horizontalAdvance(self.text()) + 24
+        x0 = r.center().x() + w / 2   # من اليمين: الأيقونة ثم النص
+        self._icone(p, x0 - 8, r.center().y(), ic)
+        p.setPen(QColor(fg))
+        p.drawText(QRectF(x0 - w, r.top(), w - 22, r.height()), Qt.AlignCenter, self.text())
 
     def paintEvent(self, ev):   # noqa: N802
         from idara.ui import pictos
+        if self.style_ != "ornee":
+            p = QPainter(self)
+            p.setRenderHint(QPainter.Antialiasing)
+            self._peindre_moderne(p)
+            p.end()
+            return
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         actif, survol = self.isChecked(), self.underMouse()
@@ -544,6 +659,10 @@ class PiluleOrnee(QPushButton):
         p.end()
 
 
+# ألوان البطاقات والكبسولات (من صورة «معلقات المدير»)
+COULEURS_BOUTONS = ("#1E88E5", "#0F9A84", "#D63655", "#6D3FD0", "#E07B12", "#0E8FA6", "#C2367A", "#4F5D86")
+
+
 class BandeauPage(QFrame):
     """شريط المسار فوق الصفحات: القسم (يفتح رحبته) ثم صفحاته حبوباً."""
 
@@ -590,8 +709,18 @@ class BandeauPage(QFrame):
         self.groupe = QButtonGroup(self.zone)
         self.groupe.setExclusive(False)
         self.pilules = {}
-        for page, lib in fils:
-            b = PiluleOrnee(lib, picto_page(page, lib), c)
+        style = theme.style_boutons()
+        self.zone.setStyleSheet("QWidget#fondPilules { background: #E6ECF5; border-radius: 14px; }"
+                                if style == "segmente" else "")
+        self.flux.setContentsMargins(*((6, 5, 6, 5) if style == "segmente" else (0, 0, 0, 0)))
+        for k, (page, lib) in enumerate(fils):
+            compte = ""
+            if style == "capsules":
+                try:
+                    compte = (compteur(self.f, page).split() or [""])[0]
+                except Exception:  # noqa: BLE001 (لا قاعدة بعد)
+                    compte = ""
+            b = PiluleOrnee(lib, picto_page(page, lib), c, COULEURS_BOUTONS[k % len(COULEURS_BOUTONS)], compte)
             b.clicked.connect(lambda _=False, page=page: self.f.aller_a(page))
             self.groupe.addButton(b)
             self.pilules[page] = b

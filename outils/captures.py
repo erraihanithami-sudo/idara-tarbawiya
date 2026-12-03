@@ -895,6 +895,17 @@ def main(sortie: Path, sombre: bool = False) -> None:
     f.filtrer_nav("محضر")
     photo(f, "53_recherche_nav")
     f.filtrer_nav("")
+    # أشكال أزرار التنقل المقترحة (2026-12-03)
+    try:
+        for _st in ("cartes", "segmente", "soulignes", "capsules"):
+            f.appliquer_style_boutons(_st)
+            f.aller_a("التلاميذ")
+            photo(f, f"94_boutons_{_st}")
+        f.appliquer_style_boutons(None)
+        f.aller_a("الإنذار المبكر للهدر")
+        photo(f, "94_page_asri")
+    except Exception as _x:  # noqa: BLE001
+        print("capture boutons:", repr(_x))
     f.close()
     app.quit()
     print("captures:", sorted(p.name for p in sortie.glob("*.png")))

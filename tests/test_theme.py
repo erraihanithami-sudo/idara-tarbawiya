@@ -17,10 +17,24 @@ def test_palettes_completes():
     assert all(set(p) == cles for p in PALETTES.values()) and set(NOMS_THEMES) == set(PALETTES)
 
 
-def test_layali_par_defaut():
-    """طلب المدير 2026-11-20: مظهر صفحة التواصل (الليلي والذهبي) مظهراً عاماً؛ رحاب والمغربي باقيان للاختيار."""
-    from idara.ui.palettes import THEME_DEFAUT
-    assert THEME_DEFAUT == "layali" and list(NOMS_THEMES)[0] == "layali"
+def test_asri_par_defaut():
+    """طلب المدير 2026-12-03: المظهر العصري عاماً؛ الليلي والذهبي ورحاب والمغربي باقية للاختيار."""
+    from idara.ui.palettes import STYLE_BOUTONS_DEFAUT, STYLES_BOUTONS, THEME_DEFAUT
+    assert THEME_DEFAUT == "asri" and list(NOMS_THEMES)[0] == "asri" and not PALETTES["asri"]["LUXE"]
+    assert STYLE_BOUTONS_DEFAUT in STYLES_BOUTONS and len(STYLES_BOUTONS) == 5
+    from idara.ui import theme
+    try:
+        theme.STYLE_BOUTONS = None
+        theme.appliquer("asri")
+        assert theme.style_boutons() == STYLE_BOUTONS_DEFAUT and "#puceCarte" in theme.FEUILLE_STYLE
+        theme.appliquer("layali")
+        assert theme.style_boutons() == "ornee" and "#puceCarte" not in theme.FEUILLE_STYLE
+        theme.STYLE_BOUTONS = "capsules"
+        assert theme.style_boutons() == "capsules"
+    finally:
+        theme.STYLE_BOUTONS = None
+        theme.appliquer(THEME_DEFAUT)
+    assert "layali" in NOMS_THEMES
     p = PALETTES["layali"]
     assert p["LUXE"] and p["HERO_FOND"] == "#0B1C2C" and p["HERO_FOND2"] == "#1F3B57" and p["NAV_MOTIF"] == "#C9A04A"
     assert not any(PALETTES[n]["LUXE"] for n in PALETTES if n != "layali")

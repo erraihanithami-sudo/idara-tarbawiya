@@ -13,7 +13,16 @@ from PySide6.QtGui import QFont, QFontDatabase
 # appliquer() تعوّضها بقيم المظهر المختار وتعيد بناء ورقة الأنماط. كل الألوان المكتوب بها نص تحترم
 # تباين 4.5:1 على خلفيتها (مختبر في tests/test_theme.py).
 # ---------------------------------------------------------------------------
-from idara.ui.palettes import NOMS_THEMES, PALETTES, THEME_DEFAUT  # noqa: E402
+from idara.ui.palettes import NOMS_THEMES, PALETTES, STYLE_BOUTONS_DEFAUT, STYLES_BOUTONS, THEME_DEFAUT  # noqa: E402
+
+STYLE_BOUTONS: str | None = None   # اختيار المدير (الإعدادات)، وإلا حسب المظهر
+
+
+def style_boutons() -> str:
+    """شكل أزرار التنقل أعلى الصفحات: اختيار المدير، وإلا الحبوب المزخرفة لليلي والذهبي، وإلا الافتراضي."""
+    if STYLE_BOUTONS in STYLES_BOUTONS:
+        return STYLE_BOUTONS
+    return "ornee" if globals().get("LUXE") else STYLE_BOUTONS_DEFAUT
 
 THEME_ACTUEL = THEME_DEFAUT
 globals().update(PALETTES[THEME_DEFAUT])
@@ -168,7 +177,7 @@ QScrollArea#defilPilules > QWidget#qt_scrollarea_viewport {{ background: transpa
 #heroSous {{ color: #FFFFFF; font-size: 11pt; background: transparent; }}
 #heroPuce {{ background: rgba(255, 255, 255, 46); color: #FFFFFF; border-radius: 12px; padding: 4px 14px;
     font-weight: 600; font-size: 9.5pt; }}
-""" + feuille_maghribi() + feuille_pilules() + feuille_luxe()
+""" + feuille_maghribi() + feuille_pilules() + feuille_luxe() + feuille_asri()
 
 
 # ألوان ثانوية لمظاهر العناوين المزخرفة (لا يُكتب عليها نص، فلا تدخل في اختبار التباين)
@@ -243,6 +252,42 @@ QPushButton#pilule {{ background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0
 QPushButton#pilule:hover {{ border: 1.5px solid {DORE}; background: #FFF6E2; }}
 QPushButton#pilule:checked {{ background: qlineargradient(x1:1, y1:0, x2:0, y2:1, stop:0 #0B1C2C, stop:1 #1F3B57);
     color: #F3D27A; border: 1.5px solid {DORE}; }}
+"""
+
+
+def feuille_asri() -> str:
+    """العصري (2026-12-03): بطاقات بيضاء مستديرة بحد خفيف، رؤوس جداول فاتحة، أزرار مستديرة، تبويبات مقسّمة."""
+    if THEME_ACTUEL != "asri":
+        return ""
+    return f"""
+#carte {{ border: 1px solid #E3E9F2; border-radius: 18px; }}
+#titreCarte {{ border: 0; padding-right: 0; font-size: 12.5pt; font-weight: 700; color: {VERT_FONCE}; }}
+#sousTitreCarte {{ color: {GRIS}; font-size: 9pt; }}
+#puceCarte {{ background: {VERT_CLAIR}; border-radius: 11px; }}
+#tuile {{ border: 1px solid #E3E9F2; border-radius: 16px; }}
+QPushButton {{ border-radius: 12px; border: 1px solid {BORDURE_CARTE}; font-weight: 600; color: {VERT_FONCE}; }}
+QPushButton:hover {{ background: {VERT_CLAIR}; border-color: {VERT}; }}
+QPushButton#principal {{ background: qlineargradient(x1:1, y1:0, x2:0, y2:0, stop:0 {VERT}, stop:1 {BLEU});
+    color: #FFFFFF; border: 0; }}
+QPushButton#principal:hover {{ background: {HERO_FOND}; }}
+QLineEdit, QComboBox, QDateEdit {{ border-radius: 12px; border: 1px solid {BORDURE_CARTE}; background: #FBFCFE; }}
+QLineEdit:hover, QComboBox:hover, QDateEdit:hover {{ border-color: {BORDURE_CHAMP}; }}
+QTableWidget, QTableView, QListWidget {{ border: 1px solid #E3E9F2; border-radius: 14px; gridline-color: #EEF2F7;
+    alternate-background-color: #F8FAFD; }}
+QHeaderView::section {{ background: #F3F6FB; color: {GRIS}; font-weight: 700; padding: 9px 8px; border: 0;
+    border-bottom: 1px solid #E3E9F2; }}
+QTableWidget::item:selected, QTableView::item:selected {{ background: {VERT_CLAIR}; color: {VERT_FONCE}; }}
+QTabBar::tab {{ border-radius: 10px; padding: 9px 20px; }}
+QTabBar::tab:selected {{ background: #4F46E5; color: #FFFFFF; border-bottom: 0; }}
+QTabBar::tab:hover:!selected {{ background: #FFFFFF; }}
+#bandeauPage {{ background: {PLATRE}; }}
+#info {{ background: #F5F8FD; border: 1px solid #E3E9F2; border-right: 4px solid {VERT}; border-radius: 12px; }}
+#erreur {{ border-right: 4px solid {ROSE}; border-radius: 12px; }}
+QScrollBar:vertical {{ background: transparent; width: 10px; margin: 3px; }}
+QScrollBar::handle:vertical {{ background: #C5D1E3; border-radius: 5px; min-height: 30px; }}
+QScrollBar::handle:vertical:hover {{ background: {VERT}; }}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+QToolTip {{ background: {VERT_FONCE}; color: #FFFFFF; border: 0; padding: 6px; border-radius: 6px; }}
 """
 
 

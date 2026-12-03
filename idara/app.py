@@ -50,6 +50,11 @@ def creer_application(argv=None) -> QApplication:
     app.setApplicationName(NOM_APPLICATION)
     app.setLayoutDirection(Qt.RightToLeft)
     cfg = config_srv.lire_config()
+    if not cfg.get("theme_asri_applique"):
+        # «العصري» يُفعَّل مرة واحدة عند التحديث (طلب المدير 2026-12-03)، ثم يبقى اختيار المظهر حراً
+        config_srv.ecrire_config(theme=theme.THEME_DEFAUT, theme_maghribi_applique=True, theme_rihab_applique=True,
+                                 theme_layali_applique=True, theme_asri_applique=True)
+        cfg = config_srv.lire_config()
     if not cfg.get("theme_layali_applique"):
         # «الليلي والذهبي» يُفعَّل مرة واحدة عند التحديث (طلب المدير 2026-11-20)، ثم يبقى اختيار المظهر حراً
         config_srv.ecrire_config(theme=theme.THEME_DEFAUT, theme_maghribi_applique=True, theme_rihab_applique=True,
@@ -66,6 +71,7 @@ def creer_application(argv=None) -> QApplication:
     from idara.ui import affichage   # الوضع الداكن وحجم الخط (طلب المدير 2026-12-01)
     affichage.installer(app, *affichage.lire_preferences(cfg))
     theme.appliquer(cfg.get("theme", theme.THEME_DEFAUT))   # المظهر المختار
+    theme.STYLE_BOUTONS = cfg.get("style_boutons")   # شكل أزرار التنقل (2026-12-03)
     app.setFont(theme.charger_police())   # بعد المظهر: لكل مظهر خطه
     app.setStyleSheet(theme.appliquer(theme.THEME_ACTUEL))   # بعد تحميل الخطوط (خط العناوين)
     return app

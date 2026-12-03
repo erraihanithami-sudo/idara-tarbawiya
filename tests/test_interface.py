@@ -2256,7 +2256,19 @@ def test_themes_recherche_guide_statistiques(app, config_tmp):
     # المظهر: يُطبَّق ويُحفظ، والشريط الجانبي يُعاد بناؤه
     f.aller_a("إعداد المؤسسة")
     c = f.page_etab.choix_theme
-    assert c.count() == 6 and c.itemData(0) == "layali"
+    assert c.count() == 7 and c.itemData(0) == "asri"   # المظهر العصري (2026-12-03)
+    from idara.ui.rihab import PiluleOrnee
+    pil = [b for b in f.bandeau_page.findChildren(PiluleOrnee) if b.isVisible()]
+    assert pil and all(b.style_ == "cartes" for b in pil)
+    cb = f.page_etab.choix_boutons
+    for st in ("segmente", "soulignes", "capsules", "ornee"):
+        cb.setCurrentIndex(cb.findData(st))
+        assert config_srv.lire_config()["style_boutons"] == st and f.page_courante() == "إعداد المؤسسة"
+        vis = [b for b in f.bandeau_page.findChildren(PiluleOrnee) if b.isVisible()]
+        assert vis and all(b.style_ == st for b in vis)
+        vis[0].grab()   # الرسم دون خطأ
+    cb.setCurrentIndex(0)
+    assert theme.STYLE_BOUTONS is None
     from PySide6.QtWidgets import QLabel
 
     from idara import marque

@@ -440,6 +440,19 @@ class PageEtablissement(QWidget):
         hb.addWidget(l)
         hb.addStretch()
         cv.addLayout(hb)
+        # شكل أزرار التنقل أعلى الصفحات (مقترحات 2026-12-03)
+        from idara.ui.palettes import STYLES_BOUTONS
+        hb = QHBoxLayout()
+        self.choix_boutons = QComboBox()
+        self.choix_boutons.addItem("أزرار التنقل: حسب المظهر", None)
+        for k, lib in STYLES_BOUTONS.items():
+            self.choix_boutons.addItem(f"أزرار التنقل: {lib}", k)
+        self.choix_boutons.setCurrentIndex(max(0, self.choix_boutons.findData(theme.STYLE_BOUTONS)))
+        self.choix_boutons.currentIndexChanged.connect(
+            lambda _: self.f.appliquer_style_boutons(self.choix_boutons.currentData()))
+        hb.addWidget(self.choix_boutons)
+        hb.addStretch()
+        cv.addLayout(hb)
         # الوضع الداكن وحجم الخط (طلب المدير 2026-12-01)
         from PySide6.QtWidgets import QCheckBox
 
@@ -1512,6 +1525,7 @@ class FenetrePrincipale(QMainWindow):
                 b.setIcon(pictos.icone(b.property("picto"), "#FFFFFF" if b.objectName() == "principal" else theme.VERT))
         self.setStyleSheet(feuille)
         config_srv.ecrire_config(theme=theme.THEME_ACTUEL)
+        self.bandeau_page.indice = None   # أزرار التنقل تُعاد بشكلها الجديد
         courante = self.page_courante()
         ancienne = self.barre
         self.barre = self._barre_laterale()
@@ -1520,6 +1534,15 @@ class FenetrePrincipale(QMainWindow):
         if courante:
             self.aller_a(courante)
         self.tableau.rafraichir()
+
+    def appliquer_style_boutons(self, style: str | None) -> None:
+        """شكل أزرار التنقل أعلى الصفحات (مقترحات 2026-12-03)، فوراً، ويُحفظ."""
+        theme.STYLE_BOUTONS = style
+        config_srv.ecrire_config(style_boutons=style)
+        self.bandeau_page.indice = None
+        courante = self.page_courante()
+        if courante:
+            self.aller_a(courante)
 
     def aller(self, i: int) -> None:
         """يفتح القسم الرئيسي رقم i على أول فرع مبرمج فيه."""
