@@ -895,6 +895,16 @@ def main(sortie: Path, sombre: bool = False) -> None:
     f.filtrer_nav("محضر")
     photo(f, "53_recherche_nav")
     f.filtrer_nav("")
+    # نافذة محضر الالتحاق بالعمل عمودياً (طلب المدير 2026-12-03)
+    try:
+        f.aller_a("محاضر الموارد البشرية")
+        _pv = f.page_pv_rh
+        _pv.rafraichir()
+        _pv.personnel.setCurrentIndex(min(1, _pv.personnel.count() - 1))
+        photo(_pv.fiche_prise.ouvrir(), "95_popup_prise_service")
+        _pv.fiche_prise.hide()
+    except Exception as _x:  # noqa: BLE001
+        print("capture pv:", repr(_x))
     # أشكال أزرار التنقل المقترحة (2026-12-03)
     try:
         for _st in ("cartes", "segmente", "soulignes", "capsules"):

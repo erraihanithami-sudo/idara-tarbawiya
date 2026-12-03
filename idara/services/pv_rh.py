@@ -78,6 +78,28 @@ def enregistrer_prise(conn: sqlite3.Connection, pv: PriseService) -> int:
     return pv.id
 
 
+CHAMPS_FICHE = (("ppr", "رقم التأجير"), ("cin", "ر. ب. ت. و"), ("cadre", "الإطار"),
+                ("date_naissance", "تاريخ الازدياد"), ("adresse", "العنوان الشخصي"))
+
+
+def completer_fiche(conn: sqlite3.Connection, personnel_id: int, **valeurs: str) -> bool:
+    """بيانات المحضر المأخوذة من ملف الموظف تُعرض في نافذة المحضر وتُصحَّح أو تُكمَّل فيها (2026-12-03)،
+    فتُحفظ في ملف الموظف نفسه. يرجع True إن تغيّر الملف."""
+    p = rh.lire(conn, personnel_id)
+    change = False
+    for k, _lib in CHAMPS_FICHE:
+        v = " ".join(str(valeurs.get(k) or "").split())
+        if k in valeurs and v and v != (getattr(p, k) or ""):
+            setattr(p, k, v)
+            change = True
+    if change:
+        try:
+            rh.enregistrer(conn, p)
+        except rh.ErreurPersonnel as e:
+            raise ErreurPV(str(e)) from None
+    return change
+
+
 def lister_prises(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     return conn.execute(
         "SELECT v.*, p.prenom_ar || ' ' || p.nom_ar AS nom FROM pv_prise_service v JOIN personnel p ON "

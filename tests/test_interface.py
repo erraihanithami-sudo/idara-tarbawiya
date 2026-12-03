@@ -2614,10 +2614,21 @@ def test_pv_ressources_humaines(app, config_tmp, monkeypatch):
     assert p.personnel.count() == 4 and p.cas.count() == 12
     assert p.enregistrer_prise() is None and "اختر الموظف" in p.message.text()
     p.personnel.setCurrentIndex(1)
+    # بيانات ملف الموظف ظاهرة في النافذة، عمودياً (طلب المدير 2026-12-03)
+    pid = p.personnel.currentData()
+    assert p.ppr.text() == rh.lire(f.conn, pid).ppr and p.cadre.currentData() == rh.CADRES[0]
+    assert p.date_naissance.iso() == ""
+    fi = p.fiche_prise.ouvrir()
+    assert fi.isVisible() and fi.height() >= 760
+    for w in (p.personnel, p.ppr, p.cin, p.date_naissance, p.lieu_naissance, p.cadre, p.mission, p.adresse,
+              p.cas, p.date_prise, p.reference, p.ancien_lieu, p.date_redaction):
+        assert w.isVisible() and w.height() >= 30 and w.width() >= 300, w
+    p.date_naissance.setText("12/03/1990")
     p.cas.setCurrentIndex(5)
     p.reference.setText("رقم 1 بتاريخ 01/07/2026")
     p.date_prise.setText("01/09/2026")
     assert p.enregistrer_prise() is not None, p.message.text()
+    assert rh.lire(f.conn, pid).date_naissance == "1990-03-12"   # كُمّل في ملف الموظف
     assert p.t_prises.rowCount() == 1
     assert p.t_sign.rowCount() == 3
     p.date_pv.setText("01/09/2026")

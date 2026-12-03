@@ -24,8 +24,15 @@ def test_prise_de_service(base, dossier):  # noqa: F811
     v = pv.valeurs_prise(base, vid)
     assert v["sayyid"] == "السيدة" and v["hadara"] == "حضرت" and v["cas_6"] == "☑" and v["cas_1"] == "☐"
     assert v["ana_mouwaqqi"] == "أنا الموقعة أسفله" and v["al_mouani"] == "المعنية"
+    # البيانات الناقصة في ملف الموظف تُكمَّل من نافذة المحضر (2026-12-03)
+    assert not pv.completer_fiche(base, pid, ppr="1234567")
+    assert pv.completer_fiche(base, pid, date_naissance="1990-03-12", adresse="  حي   جديد ")
+    assert rh.lire(base, pid).date_naissance == "1990-03-12" and rh.lire(base, pid).adresse == "حي جديد"
+    with pytest.raises(pv.ErreurPV, match="الإطار"):
+        pv.completer_fiche(base, pid, cadre="إطار غير موجود")
     t = _textes(pv.generer_prise(base, dossier, vid).chemin)
-    assert "محضر الالتحاق بالعمل" in t and "سلمى" in t and "رقم 123" in t and "مدرسة سابقة" in t
+    assert "محضر الالتحاق" in t and "سلمى" in t and "رقم 123" in t and "مدرسة سابقة" in t
+    assert "12/03/1990، المدينة" in t and "العنوان الشخصي" not in t   # على نموذج المدير
     assert "☑" in t and "{{" not in t
     assert [r["id"] for r in pv.lister_prises(base)] == [vid]
     # موظف له محضر لا يُحذف

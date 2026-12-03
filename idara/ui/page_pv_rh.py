@@ -6,11 +6,13 @@ from __future__ import annotations
 from datetime import date
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QTableWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QComboBox, QFormLayout, QHBoxLayout, QLabel, QPushButton, QTableWidgetItem,
+                               QVBoxLayout, QWidget)
 
 from idara.services import bureautique
 from idara.services import documents as dc
 from idara.services import etablissement as etab_srv
+from idara.services import personnel as rh
 from idara.services import pv_rh as pv
 from idara.ui.composants import bouton, carte, entete
 from idara.ui.formulaires import champ
@@ -48,12 +50,39 @@ class PagePvRh(QWidget):
         self.ancien_lieu = champ("المؤسسة أو المديرية السابقة")
         self.lieu_naissance = champ("مكان الازدياد")
         self.mission = champ("التدريس (افتراضياً حسب ملف الموظف)")
-        v.addLayout(_grille([("الموظف(ة)", self.personnel), ("الحالة", self.cas),
-                             ("تاريخ الالتحاق", self.date_prise), ("تاريخ التحرير (اختياري)", self.date_redaction),
-                             ("مراجع الرسالة الوزارية", self.reference), ("مقر العمل السابق", self.ancien_lieu),
-                             ("مكان الازدياد", self.lieu_naissance), ("المهمة", self.mission)]))
-        n = QLabel("تؤخذ باقي البيانات (رقم التأجير، البطاقة الوطنية، الإطار، تاريخ الازدياد، العنوان) من ملف "
-                   "الموظف في «معلومات الأطر».")
+        # بيانات ملف الموظف ظاهرة في النافذة، تُصحَّح أو تُكمَّل فتُحفظ في ملفه (طلب المدير 2026-12-03)
+        self.ppr = champ("رقم التأجير")
+        self.cin = champ("رقم البطاقة الوطنية")
+        self.cadre = QComboBox()
+        self.cadre.addItem("— اختر —", "")
+        for x in rh.CADRES:
+            self.cadre.addItem(x, x)
+        self.date_naissance = ChampDate()
+        self.adresse = champ("العنوان الشخصي")
+        self.personnel.currentIndexChanged.connect(lambda _: self._charger_fiche())
+        # الحقول عمودياً بترتيب أسطر المحضر، في ثلاث مجموعات (طلب المدير 2026-12-03)
+        for titre, lignes in (
+                ("المعني(ة) بالأمر", [("الموظف(ة) *", self.personnel), ("رقم التأجير *", self.ppr),
+                                     ("ر. ب. ت. و *", self.cin), ("تاريخ الازدياد", self.date_naissance),
+                                     ("مكان الازدياد", self.lieu_naissance), ("الإطار *", self.cadre),
+                                     ("المهمة", self.mission), ("العنوان الشخصي", self.adresse)]),
+                ("الالتحاق", [("الحالة *", self.cas), ("تاريخ الالتحاق *", self.date_prise),
+                              ("مراجع الرسالة الوزارية", self.reference), ("مقر العمل السابق", self.ancien_lieu)]),
+                ("التحرير", [("تاريخ التحرير", self.date_redaction)])):
+            v.addWidget(_titre_groupe(titre))
+            form = QFormLayout()
+            form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
+            form.setHorizontalSpacing(18)
+            form.setVerticalSpacing(10)
+            for lib, w in lignes:
+                w.setMinimumHeight(38)
+                l = QLabel(lib)
+                l.setMinimumWidth(170)
+                form.addRow(l, w)
+            v.addLayout(form)
+        n = QLabel("رقم التأجير والبطاقة الوطنية والإطار وتاريخ الازدياد والعنوان مأخوذة من ملف الموظف: ما تصححه "
+                   "أو تكمله هنا يُحفظ في ملفه أيضاً. تاريخ التحرير افتراضياً تاريخ الالتحاق.")
         n.setObjectName("etiquette")
         n.setWordWrap(True)
         v.addWidget(n)
@@ -66,7 +95,9 @@ class PagePvRh(QWidget):
         v.addLayout(hb)
         # توجيه المدير 2026-11-23: الإدخال في نافذة منبثقة، والصفحة للمحاضر المسجلة
         from idara.ui.vitrine import bouton_couleur, en_fenetre
-        self.fiche_prise = en_fenetre(self, self.w_prise, "محضر الالتحاق بالعمل", "", 900, ("enregistrer_prise",))
+        self.fiche_prise = en_fenetre(self, self.w_prise, "محضر الالتحاق بالعمل",
+                                      "كل بيانات المحضر بترتيب أسطره.", 760, ("enregistrer_prise",))
+        self.fiche_prise.resize(760, 900)
         h = QHBoxLayout()
         bn = bouton_couleur("محضر التحاق جديد", "#2E7D32", "ajouter")
         bn.clicked.connect(lambda: self.fiche_prise.ouvrir())
@@ -164,6 +195,19 @@ class PagePvRh(QWidget):
         self.l_collectifs.setText("آخر المحاضر: " + "، ".join(
             f"{pv.SENS[r['sens']]} {pv.CONCERNE[r['concerne']]} ({r['date_pv']})" for r in cs) if cs else "")
 
+    def _charger_fiche(self) -> None:
+        """يملأ بيانات ملف الموظف المختار في النافذة."""
+        pid = self.personnel.currentData()
+        p = rh.lire(self.f.conn, pid) if pid is not None else None
+        self.ppr.setText(p.ppr if p else "")
+        self.cin.setText(p.cin if p else "")
+        self.cadre.setCurrentIndex(max(0, self.cadre.findData(p.cadre if p else "")))
+        self.date_naissance.definir(p.date_naissance if p and p.date_naissance else None)
+        self.adresse.setText(p.adresse if p else "")
+        if p is not None and not self.mission.text():
+            self.mission.setPlaceholderText(p.fonction or ("التدريس" if p.categorie in ("enseignant", "educatrice")
+                                                           else "المهمة"))
+
     def _prises(self) -> None:
         self.prises = pv.lister_prises(self.f.conn)
         self.t_prises.setRowCount(len(self.prises))
@@ -199,11 +243,13 @@ class PagePvRh(QWidget):
             message(self.message, "اختر الموظف(ة).", True)
             return None
         try:
-            d, dr = self.date_prise.iso(), self.date_redaction.iso()
+            d, dr, dn = self.date_prise.iso(), self.date_redaction.iso(), self.date_naissance.iso()
         except ValueError:
             message(self.message, "أحد التواريخ غير صحيح.", True)
             return None
         try:
+            pv.completer_fiche(self.f.conn, self.personnel.currentData(), ppr=self.ppr.text(), cin=self.cin.text(),
+                               cadre=self.cadre.currentData() or "", date_naissance=dn, adresse=self.adresse.text())
             vid = pv.enregistrer_prise(self.f.conn, pv.PriseService(
                 self.personnel.currentData(), d or "", self.cas.currentData(), self.reference.text(),
                 self.ancien_lieu.text(), self.lieu_naissance.text(), self.mission.text(), dr or ""))
@@ -267,6 +313,13 @@ class PagePvRh(QWidget):
         self.rafraichir()
         return doc, doc2
 
+
+
+def _titre_groupe(texte: str) -> QLabel:
+    l = QLabel(texte)
+    l.setObjectName("titreCarte")
+    l.setStyleSheet("margin-top: 8px;")
+    return l
 
 
 def _rempli(c: ChampDate) -> bool:

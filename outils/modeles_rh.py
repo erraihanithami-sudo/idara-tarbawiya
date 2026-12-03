@@ -57,30 +57,32 @@ def _titre_encadre(d, texte: str, taille=18, largeur=9.0) -> None:
 def pv_prise_service() -> Path:
     d = _nouveau()
     _entete(d, 16)
-    _titre_encadre(d, "محضر الالتحاق بالعمل")
+    _titre_encadre(d, "محضر الالتحاق")
     t = tableau(d, 1, 1, largeurs=[17.5])
     c = t.cell(0, 0)
     c.paragraphs[0].text = ""
+    # على نموذج المدير (2026-12-03): التسمية بخط غليظ والقيمة بخط عادي، بنفس ترتيب أسطر النموذج
     lignes = [
-        ("{{ana_mouwaqqi}}: {{directeur}}", True),
-        ("بصفتي: {{mudir_moassasa}}", False),
-        ("أشهد بأن {{sayyid}}: {{nom_complet}}          رقم التأجير: {{ppr}}", True),
-        ("ر. ب. ت. و: {{cin}}", True),
-        ("تاريخ ومكان الازدياد: {{naissance}}", True),
-        ("الإطار: {{cadre}}", True),
-        ("المهمة: {{mission}}", True),
-        ("قد {{hadara}} بهذه المؤسسة بتاريخ: {{date_prise}}", True),
-        ("مراجع الرسالة الوزارية (1): {{reference}}", True),
-        ("مقر العمل السابق: {{ancien_lieu}}", True),
-        ("العنوان الشخصي: {{adresse}}", True),
+        [("{{ana_mouwaqqi}}: ", True), ("{{directeur}}", False)],
+        [("بصفتي: ", True), ("{{mudir_moassasa}}", False)],
+        [("أشهد بأن {{sayyid}}: ", True), ("{{nom_complet}}", False), ("          رقم التأجير: ", True),
+         ("{{ppr}}", False)],
+        [("ر. ب. ت. و: ", True), ("{{cin}}", False)],
+        [("تاريخ ومكان الازدياد: ", True), ("{{naissance}}", False)],
+        [("الإطار: ", True), ("{{cadre}}", False)],
+        [("المهمة: ", True), ("{{mission}}", False)],
+        [("قد {{hadara}} بهذه المؤسسة بتاريخ: ", True), ("{{date_prise}}", False)],
+        [("مراجع الرسالة الوزارية (1): ", True), ("{{reference}}", False)],
+        [("مقر العمل السابق: ", True), ("{{ancien_lieu}}", False)],
     ]
-    for i, (txt, gras) in enumerate(lignes):
+    from idara.services.docs_association import _bidi, _rtl_run
+    for i, morceaux in enumerate(lignes):
         p = c.paragraphs[0] if i == 0 else c.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-        from idara.services.docs_association import _bidi, _rtl_run
         _bidi(p)
-        _rtl_run(p.add_run(txt), gras=gras, taille=13)
-        p.paragraph_format.space_after = Pt(5)
+        for txt, gras in morceaux:
+            _rtl_run(p.add_run(txt), gras=gras, taille=13)
+        p.paragraph_format.space_after = Pt(6)
     para(d, "", apres=4)
     para(d, "حرر في: {{ville}}، بتاريخ: {{date_redaction}}                              "
             "توقيع {{al_mouani}} بالأمر:", taille=12, apres=10)
