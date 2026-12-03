@@ -3,6 +3,9 @@ name: تدقيق عدد صفحات المخرجات
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   audit:
     runs-on: windows-latest
@@ -27,6 +30,23 @@ jobs:
           ls audit | wc -l
       - name: التحويل إلى PDF وعدّ الصفحات
         run: python outils/audit_pages.py audit audit_pages.txt
+      - name: نشر الوثائق متعددة الصفحات في فرع audit
+        run: |
+          mkdir -p /tmp/audit && cp audit_pages.txt /tmp/audit/
+          python - <<'PY'
+          import shutil, pathlib
+          for l in pathlib.Path("audit_pages.txt").read_text(encoding="utf-8").splitlines()[1:]:
+              n, _r, nom = l.split("\t")
+              if n not in ("1", "?"):
+                  pdf = pathlib.Path("audit/pdf") / (nom[:-5] + ".pdf")
+                  if pdf.exists():
+                      shutil.copy(pdf, "/tmp/audit/")
+          PY
+          cd /tmp/audit
+          git init -q -b audit
+          git config user.name "ci" && git config user.email "ci@localhost"
+          git add -A && git commit -q -m "audit pages"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" audit
       - uses: actions/upload-artifact@v4
         with:
           name: audit-pages
