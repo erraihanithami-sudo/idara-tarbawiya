@@ -423,7 +423,10 @@ class FluxLayout(QLayout):
 
     def setGeometry(self, r):   # noqa: N802
         super().setGeometry(r)
-        self._placer(r, False)
+        besoin = self._placer(r, False)
+        w = self.parentWidget()
+        if w is not None and besoin > r.height() and w.minimumHeight() < besoin:
+            w.setMinimumHeight(besoin)   # آخر سطر ملتف يظهر كاملاً (2026-12-03)
 
     def sizeHint(self):   # noqa: N802
         return self.minimumSize()
