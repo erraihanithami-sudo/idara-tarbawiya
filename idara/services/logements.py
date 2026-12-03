@@ -368,7 +368,7 @@ def _ltr(t: str) -> str:
     return f"⁦{t}⁩" if t else ""
 
 
-def _ligne(d, lib: str, val: str = "", apres=3) -> None:
+def _ligne(d, lib: str, val: str = "", apres=2) -> None:
     para(d, f"{lib}: {_v(val)}", taille=12, apres=apres)
 
 
@@ -427,7 +427,7 @@ def _doc_demande(conn, d, ctx) -> str:
     para(d, "- أصرح أنني لا أملك أي سكن شخصي في البلدة التي أزاول العمل بها، وأنني لم أتعرض لعقوبة تأديبية لم يتم "
             "سحبها، وأن المعلومات التي أدليت بها صحيحة.", taille=12, apres=2)
     para(d, "- أطلب تسجيلي في مباراة الحصول على السكن الإداري المبين أعلاه.", taille=12, apres=4)
-    para(d, "إمضاء المعني بالأمر", gras=True, taille=12, apres=8)
+    para(d, "إمضاء المعني بالأمر", gras=True, taille=12, apres=4)
     para(d, "خاص بالإدارة", gras=True, taille=13, centre=True, apres=2)
     det = points(don, rural)["details"] if don else []
     lignes = det or [(x, "", "") for x in ("الإطار (السلم)", "الأقدمية العامة", "الأقدمية بنفس المدينة أو البلدة",
@@ -588,7 +588,7 @@ def _doc_controle(conn, d, ctx) -> str:
     _ligne(d, "المديرية الإقليمية", e.direction_ar if e else "")
     _ligne(d, "عنوان السكن (رقم السكن والشارع أو الزنقة والحي والبلدة)", l.adresse if l else "", apres=4)
     occ = occupations(conn, l.id) if l and l.id else []
-    n = max(len(occ), 6)
+    n = max(len(occ), 5)   # صفحة واحدة (2026-12-03)
     t = tableau(d, n + 2, 10, largeurs=[2.6, 1.7, 1.5, 1.5, 1.6, 1.3, 1.6, 1.6, 1.6, 1.4])
     tetes = ("الاسم والنسب", "رقم التأجير", "الإطار", "المهمة", "تاريخ الميلاد", "وثيقة الإسناد", "", "الإفراغ", "", "")
     for j, x in enumerate(tetes):
@@ -613,7 +613,7 @@ def _doc_controle(conn, d, ctx) -> str:
     for x in ("التاريخ", "الطبيعة والنوع", "السند"):
         _ligne(d, x, "", apres=1)
     para(d, "3- الإصلاحات المنجزة", gras=True, taille=11, apres=1)
-    t = tableau(d, 4, 6, largeurs=[3, 2.2, 2.4, 3.2, 2.6, 2.6])
+    t = tableau(d, 3, 6, largeurs=[3, 2.2, 2.4, 3.2, 2.6, 2.6])
     for j, x in enumerate(("نوعية الإصلاح", "المقاولة", "مبلغ المصاريف", "رقم وتاريخ الصفقة أو سند الطلب",
                            "رقم وتاريخ التأشير", "رقم وتاريخ الأمر بالأداء")):
         _cellule(t.cell(0, j), x, gras=True, taille=8)

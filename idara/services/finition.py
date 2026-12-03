@@ -148,6 +148,7 @@ def _minuscule(p) -> None:
     pos = next((i for i, e in enumerate(ppr) if etree.QName(e).localname in _APRES_BIDI[3:]), len(ppr))
     ppr.insert(pos, sp)
     rpr = etree.SubElement(ppr, _q("rPr"))
+    etree.SubElement(rpr, _q("vanish"))   # علامة فقرة مخفية: لا تأخذ سطراً
     for tag in ("sz", "szCs"):
         etree.SubElement(rpr, _q(tag)).set(_q("val"), "2")
 
@@ -159,6 +160,16 @@ def _fin_document_xml(racine) -> bool:
         return False
     enfants = [e for e in body if e.tag in (_q("p"), _q("tbl"))]
     change = False
+    # فاصل صفحة في آخر الوثيقة لا يليه شيء: يصنع صفحة فارغة
+    for p in reversed(enfants[-3:]):
+        if p.tag != _q("p"):
+            break
+        if "".join(t.text or "" for t in p.iter(_q("t"))).strip():
+            break
+        for br in list(p.iter(_q("br"))):
+            if br.get(_q("type")) == "page":
+                br.getparent().remove(br)
+                change = True
     while len(enfants) >= 2 and enfants[-1].tag == _q("p") and _vide(enfants[-1]) and enfants[-2].tag == _q("p") \
             and _vide(enfants[-2]):
         body.remove(enfants.pop())
