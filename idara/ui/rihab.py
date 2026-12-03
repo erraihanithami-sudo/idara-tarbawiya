@@ -480,7 +480,7 @@ class PiluleOrnee(QPushButton):
         self.setMinimumWidth(self._largeur())
 
     def _hauteur(self) -> int:
-        return {"cartes": 44, "segmente": 40, "soulignes": 40, "capsules": 38}.get(self.style_, 40)
+        return {"capsules": 38}.get(self.style_, 40)
 
     def _largeur(self) -> int:
         fm = self.fontMetrics()
@@ -537,7 +537,7 @@ class PiluleOrnee(QPushButton):
                 p.setPen(QPen(QColor("#FFFFFF"), 2.2))
                 p.setBrush(Qt.NoBrush)
                 p.drawRoundedRect(r.adjusted(2.5, 2.5, -2.5, -2.5), rayon - 2, rayon - 2)
-            carre = QRectF(r.right() - 38, r.center().y() - 15, 30, 30)
+            carre = QRectF(r.right() - 34, r.center().y() - 13, 26, 26)
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(255, 255, 255, 60))
             p.drawRoundedRect(carre, 8, 8)
