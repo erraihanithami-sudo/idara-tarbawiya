@@ -714,6 +714,7 @@ class BandeauPage(QFrame):
         self.groupe = QButtonGroup(self.zone)
         self.groupe.setExclusive(False)
         self.pilules = {}
+        self.zone.setMinimumHeight(0)   # يعاد حسابه حسب أسطر القسم الجديد
         style = theme.style_boutons()
         self.zone.setStyleSheet("QWidget#fondPilules { background: #E6ECF5; border-radius: 14px; }"
                                 if style == "segmente" else "")
