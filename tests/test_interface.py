@@ -2619,7 +2619,7 @@ def test_pv_ressources_humaines(app, config_tmp, monkeypatch):
     assert p.ppr.text() == rh.lire(f.conn, pid).ppr and p.cadre.currentData() == rh.CADRES[0]
     assert p.date_naissance.iso() == ""
     fi = p.fiche_prise.ouvrir()
-    assert fi.isVisible() and fi.height() >= 760
+    assert fi.isVisible() and fi.height() >= 700   # تحدها الشاشة
     for w in (p.personnel, p.ppr, p.cin, p.date_naissance, p.lieu_naissance, p.cadre, p.mission, p.adresse,
               p.cas, p.date_prise, p.reference, p.ancien_lieu, p.date_redaction):
         assert w.isVisible() and w.height() >= 30 and w.width() >= 300, w
