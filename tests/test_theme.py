@@ -22,6 +22,7 @@ def test_asri_par_defaut():
     from idara.ui.palettes import STYLE_BOUTONS_DEFAUT, STYLES_BOUTONS, THEME_DEFAUT
     assert THEME_DEFAUT == "asri" and list(NOMS_THEMES)[0] == "asri" and not PALETTES["asri"]["LUXE"]
     assert STYLE_BOUTONS_DEFAUT in STYLES_BOUTONS and len(STYLES_BOUTONS) == 5
+    pytest.importorskip("PySide6")
     from idara.ui import theme
     try:
         theme.STYLE_BOUTONS = None
