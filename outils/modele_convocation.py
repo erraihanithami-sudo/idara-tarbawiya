@@ -174,8 +174,10 @@ def copie(cellule) -> None:
 def construire() -> Path:
     d = _nouveau(paysage=True)
     s = d.sections[0]
-    for m in ("top_margin", "bottom_margin", "left_margin", "right_margin"):
+    for m in ("left_margin", "right_margin"):
         setattr(s, m, Cm(1.1))
+    for m in ("top_margin", "bottom_margin"):   # هامش أصغر: النسختان في صفحة واحدة دون صفحة ثانية (2026-12-03)
+        setattr(s, m, Cm(0.8))
     t = tableau(d, 1, 3, bordures=False, largeurs=[LARGEUR + 0.2, 1.0, LARGEUR + 0.2])
     _sans_bords(t)
     copie(t.cell(0, 0))
