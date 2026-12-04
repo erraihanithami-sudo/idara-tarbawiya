@@ -1555,7 +1555,7 @@ def test_mofakkira_et_contact(app, config_tmp, monkeypatch):
     assert p.agenda.evenements[demain][0][0] == "memo"
     cal.enregistrer_locale(f.conn, "يوم تواصلي", demain)
     p.rafraichir()
-    assert {t for t, _ in p.agenda.evenements[demain]} == {"memo", "local"}
+    assert {"memo", "local"} <= {t for t, _ in p.agenda.evenements[demain]}   # قد يصادف الغدُ محطة وزارية
     p.agenda.jour_clique.emit(demain)
     assert p.fiche.isVisible() and p.c_date.iso() == demain
     p.fiche.hide()
