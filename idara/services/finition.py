@@ -345,6 +345,16 @@ class _Convertisseur:
         saut = saut or any(b.get(_q("type")) == "page" for b in p.iter(_q("br")))
         corps = "".join(self._run(r, rels) for r in p.iter(_q("r")))
         style = f"margin-top:0;margin-bottom:{(apres if apres is not None else (0 if dans_cellule else 6)):g}pt"
+        # فقرة فاصلة صغيرة (سطر بارتفاع ثابت وخط صغير): تبقى صغيرة في المعاينة كما في Word (2026-12-04)
+        if ppr is not None and not re.sub(r"<[^>]+>|&nbsp;|\s", "", corps):
+            sp = ppr.find(_q("spacing"))
+            if sp is not None and sp.get(_q("lineRule")) == "exact" and (sp.get(_q("line")) or "").isdigit():
+                h = int(sp.get(_q("line"))) / 20
+                style += f";line-height:{h:g}pt;font-size:{max(1, h):g}pt"
+            else:
+                sz = ppr.find(f"{_q('rPr')}/{_q('sz')}")
+                if sz is not None and (sz.get(_q("val")) or "").isdigit():
+                    style += f";font-size:{max(1, int(sz.get(_q('val'))) / 2):g}pt"
         if saut:
             style += ";page-break-before:always"
         return f'<p dir="rtl" align="{aligne}" style="{style}">{corps or "&nbsp;"}</p>'
