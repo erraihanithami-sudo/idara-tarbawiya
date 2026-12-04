@@ -358,6 +358,7 @@ class VuePages(QWidget):
             for k, a in ((6, 22), (3, 34)):   # ظل الورقة
                 p.fillRect(cadre.translated(k, k), QColor(0, 0, 0, a))
             p.fillRect(cadre, QColor("white"))
+            e.peindre_filigrane(p, cadre)
             p.save()
             p.translate(cadre.left() + g * z, cadre.top() + haut_m * z)
             p.scale(z, z)
@@ -1406,14 +1407,54 @@ class EditeurDocument(QWidget):
         pr.setDocName(self.chemin.stem)
         return pr
 
+    def peindre_filigrane(self, p: QPainter, page: QRectF) -> None:
+        """العلامة المائية خفيفة في وسط الصفحة خلف النص، كما في Word (لا صورة تحتل صفحة)."""
+        img = self._image_filigrane()
+        if img is None or img.isNull():
+            return
+        w = page.width() * 0.62
+        h = w * img.height() / max(1, img.width())
+        if h > page.height() * 0.62:
+            h = page.height() * 0.62
+            w = h * img.width() / max(1, img.height())
+        p.save()
+        p.setOpacity(0.16)
+        p.drawImage(QRectF(page.center().x() - w / 2, page.center().y() - h / 2, w, h), img)
+        p.restore()
+
+    def _image_filigrane(self) -> QImage | None:
+        if not getattr(self.page, "filigrane", None):
+            return None
+        if getattr(self, "_fil_cache", None) is None:
+            self._fil_cache = QImage.fromData(self.page.filigrane)
+        return self._fil_cache
+
     def rendre(self, pr: QPrinter) -> None:
-        """يرسم الوثيقة على الطابعة بنفس عرض السطر الظاهر في المحرر (ما تراه هو ما يُطبع)."""
+        """يرسم الوثيقة على الطابعة بنفس عرض السطر الظاهر في المحرر (ما تراه هو ما يُطبع)، والعلامة المائية
+        خلف النص في كل صفحة."""
         doc = self.edit.document().clone(self)
         doc.setDocumentMargin(0)
         rect = pr.pageLayout().paintRect(QPageLayout.Millimeter)
-        doc.setPageSize(QSizeF(self.largeur_contenu, self.largeur_contenu * rect.height() / rect.width()))
-        doc.print_(pr)
+        haut = self.largeur_contenu * rect.height() / rect.width()
+        doc.setPageSize(QSizeF(self.largeur_contenu, haut))
         self._doc_rendu = doc   # يبقى حياً حتى الرسم التالي (لا حذف أثناء رسم المعاينة)
+        if self._image_filigrane() is None:
+            doc.print_(pr)
+            return
+        p = QPainter(pr)
+        zone = pr.pageLayout().paintRectPixels(pr.resolution())
+        k = zone.width() / self.largeur_contenu
+        n = max(1, doc.pageCount())
+        for i in range(n):
+            if i:
+                pr.newPage()
+            self.peindre_filigrane(p, QRectF(0, 0, zone.width(), zone.height()))
+            p.save()
+            p.scale(k, k)
+            p.translate(0, -i * haut)
+            doc.drawContents(p, QRectF(0, i * haut, self.largeur_contenu, haut))
+            p.restore()
+        p.end()
 
     def imprimer(self) -> bool:
         pr = self.imprimante()
@@ -1451,6 +1492,7 @@ class EditeurDocument(QWidget):
             p = QPainter(img)
             p.setRenderHint(QPainter.Antialiasing)
             p.setRenderHint(QPainter.TextAntialiasing)
+            self.peindre_filigrane(p, QRectF(0, 0, img.width(), img.height()))
             p.scale(echelle, echelle)
             p.translate(g, h_ - i * haut)
             doc.drawContents(p, QRectF(0, i * haut, larg, haut))

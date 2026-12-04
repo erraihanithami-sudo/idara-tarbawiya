@@ -654,6 +654,16 @@ def main(sortie: Path, sombre: bool = False) -> None:
             ed.exporter_pdf(sortie / "66_editeur.pdf")
             ed.exporter_image(sortie / "66_editeur_image.png")
             ed.b_retour.click()
+        # ورقة الإرسال بنسختين، والعلامة المائية خلف النص في المعاينة (2026-12-04)
+        from idara.services import conges as _cg
+        _bd = _cg.generer_bordereau(f.conn, f.dossier, [("وثيقة تجريبية", 1), ("نسخة منها", 2)], "تجربة",
+                                    __import__("datetime").date.today().isoformat())
+        ed = f.ouvrir_document(_bd.chemin)
+        if ed is not None:
+            app.processEvents()
+            photo(f, "66b_editeur_bordereau")
+            ed.exporter_pdf(sortie / "66b_bordereau.pdf")
+            ed.b_retour.click()
     except Exception as e:  # noqa: BLE001
         print("editeur:", repr(e))
     # الحراسة بالمناطق (توجيه 2026-11-15): أساتذة وهميون

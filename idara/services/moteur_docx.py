@@ -178,6 +178,22 @@ SUPPRIMER = "\ue000supprimer\ue000"
 SUPPRIMER_LIGNE = "\ue000supprimer-ligne\ue000"
 
 
+def _cellule_videe(tc) -> None:
+    """خلية حُذفت فقرتها الوحيدة (حقل _N فارغ): يُحذف سطرها إن فرغت كل خلاياه (سطر وثيقة في ورقة الإرسال
+    مثلاً)، وإلا تبقى فيها فقرة فارغة لأن Word يشترط فقرة في كل خلية."""
+    tc.append(etree.Element(_q(W, "p")))
+    tc.set("vide", "1")
+    tr = tc.getparent()
+    if tr is None or tr.tag != _q(W, "tr"):
+        return
+    cellules = tr.findall(_q(W, "tc"))
+    def fusionnee(c) -> bool:   # جزء من خلية مدمجة عمودياً (خانة التوقيع): لا تمنع حذف السطر
+        vm = c.find(f"{_q(W, 'tcPr')}/{_q(W, 'vMerge')}")
+        return vm is not None and vm.get(_q(W, "val")) in (None, "continue")
+    if all(c.get("vide") == "1" or fusionnee(c) for c in cellules):
+        tr.getparent().remove(tr)
+
+
 def _sauts_de_ligne(p: etree._Element) -> None:
     """"\n" في قيمة حقل ← سطر جديد داخل نفس الفقرة (w:br)."""
     for t in list(p.iter(_q(W, "t"))):
@@ -212,10 +228,16 @@ def _remplir_elements(elements, valeurs: dict[str, str], manquants: set[str]) ->
             if SUPPRIMER in texte or SUPPRIMER_LIGNE in texte:
                 tr = next(p.iterancestors(_q(W, "tr")), None) if SUPPRIMER_LIGNE in texte else None
                 cible = tr if tr is not None else p
-                if cible.getparent() is not None:
-                    cible.getparent().remove(cible)
+                parent = cible.getparent()
+                if parent is not None:
+                    parent.remove(cible)
+                    if tr is None and parent.tag == _q(W, "tc") and parent.find(_q(W, "p")) is None:
+                        _cellule_videe(parent)
                 continue
             _sauts_de_ligne(p)
+    for el in elements:   # علامة مؤقتة لا تبقى في الوثيقة
+        for tc in el.iter(_q(W, "tc")):
+            tc.attrib.pop("vide", None)
 
 
 def remplir(modele: Path | bytes, valeurs: dict[str, str],

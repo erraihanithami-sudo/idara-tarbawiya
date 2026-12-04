@@ -194,3 +194,21 @@ def test_filigrane_sans_entete_et_documents_construits(tmp_path):
         assert not any(b"filigrane.png" in v for v in _parties((tmp_path / "c.docx").read_bytes()).values())
     finally:
         da.fournisseur_filigrane = ancien
+
+
+@pytest.mark.parametrize("code", ["bordereau_envoi", "recu_certificat", "pv_prise_service"])
+def test_apercu_filigrane_en_arriere_plan(pret, dossier, code):
+    """بلاغ المدير 2026-12-04: في معاينة الوثائق كانت العلامة المائية صورةً تحتل صفحة وحدها. صارت تُستخرج
+    من الصفحة وتُرسم خفيفة خلف النص."""
+    from idara.services import finition
+    v, p = dc.exemple(pret, code, "M")
+    chemin = dc.generer(pret, dossier, code, v, p, essai=True).chemin
+    page = finition.en_html(chemin)
+    assert page.filigrane and PILImage.open(io.BytesIO(page.filigrane)).size == (600, 600)   # الصورة الوهمية
+    # لا صورة مربعة بحجم العلامة داخل نص الصفحة
+    import base64
+    import re
+    for b64 in re.findall(r'src="data:image/\w+;base64,([^"]+)"', page.html):
+        assert PILImage.open(io.BytesIO(base64.b64decode(b64))).size != (600, 600)
+    if code != "pv_prise_service":
+        assert page.paysage   # نسختان في صفحة أفقية (2026-12-04)

@@ -164,7 +164,8 @@ def test_recu_remplacement_bordereau(base, dossier):
     assert pieces[0][0] == "طلب رخصة يخص الأستاذة سلمى التجريبية" and len(pieces) == 4
     doc = cg.generer_bordereau(base, dossier, pieces, "ملف رخصة سلمى التجريبية", "2026-11-11", conge_id=cid)
     t = m.texte_complet(doc.chemin.read_bytes())
-    assert "وصل تسلم الشهادة الطبية" in t and t.count("*01") == 4
+    assert "وصل تسلم الشهادة الطبية" in t and t.count("*01") == 8   # نسختان في الصفحة (2026-12-04)
+    assert "نسخة المؤسسة" in t and "نسخة المرسل إليه" in t
     assert "{{" not in t
     assert len(cg.documents(base, cid)) == 4       # وصلان (الثاني أدلت فيه الموظفة بنفسها)
     with pytest.raises(cg.ErreurConge, match="واحدة على الأقل"):

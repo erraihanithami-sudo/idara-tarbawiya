@@ -245,6 +245,8 @@ class Page:
     largeur_mm: float
     hauteur_mm: float
     marges_mm: tuple[float, float, float, float]   # يسار، أعلى، يمين، أسفل
+    # العلامة المائية (صورة خلف النص): تُرسم خفيفة في وسط كل صفحة، لا صورةً في سطر (2026-12-04)
+    filigrane: bytes | None = None
 
 
 _MIME = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif", "bmp": "image/bmp"}
@@ -254,6 +256,7 @@ class _Convertisseur:
     def __init__(self, z: zipfile.ZipFile):
         self.z = z
         self.police, self.taille = "Sakkal Majalla", 15.0
+        self.filigrane: bytes | None = None
 
     def _rels(self, partie: str) -> dict[str, str]:
         nom = f"word/_rels/{Path(partie).name}.rels"
@@ -261,8 +264,24 @@ class _Convertisseur:
             return {}
         return {e.get("Id"): e.get("Target") for e in etree.fromstring(self.z.read(nom))}
 
+    @staticmethod
+    def _est_filigrane(r) -> bool:
+        for anc in r.iter(f"{{{WP}}}anchor"):
+            if anc.get("behindDoc") == "1":
+                return True
+        return any((d.get("name") or "").startswith("IDARA_FILIGRANE") for d in r.iter(f"{{{WP}}}docPr"))
+
     def _image(self, r, rels) -> str:
         res = ""
+        if self._est_filigrane(r):
+            if self.filigrane is None:
+                for blip in r.iter(f"{{{A}}}blip"):
+                    cible = rels.get(blip.get(f"{{{R}}}embed"), "")
+                    nom = "word/" + cible.lstrip("/").removeprefix("word/")
+                    if nom in self.z.namelist():
+                        self.filigrane = self.z.read(nom)
+                        break
+            return ""
         for blip in r.iter(f"{{{A}}}blip"):
             cible = rels.get(blip.get(f"{{{R}}}embed"), "")
             nom = "word/" + cible.lstrip("/").removeprefix("word/")
@@ -425,7 +444,8 @@ class _Convertisseur:
                             bas_page = bloc
         html = (f'<html dir="rtl"><body dir="rtl" style="font-family:\'{self.police}\';font-size:{self.taille:g}pt">'
                 f"{haut_page}{self._blocs(corps, rels)}{bas_page}</body></html>")
-        return Page(html, larg > haut, round(larg, 1), round(haut, 1), tuple(round(m, 1) for m in marges))
+        return Page(html, larg > haut, round(larg, 1), round(haut, 1), tuple(round(m, 1) for m in marges),
+                    self.filigrane)
 
 
 def en_html(chemin: Path) -> Page:
